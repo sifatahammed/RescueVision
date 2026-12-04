@@ -2,9 +2,31 @@
 
 **Resource-efficient edge intelligence for disaster assessment in resource-constrained environments**
 
-Rescue Vision is a noncommercial research project investigating whether lightweight computer vision can support visual assessment after disasters when internet connectivity and computing resources are limited. The proposed Android prototype will analyze ground-level imagery on the device, so the assessment workflow can operate offline.
+Rescue Vision is a noncommercial research project investigating whether lightweight computer vision can support visual assessment after disasters when internet connectivity and computing resources are limited. The Android prototype analyzes photos on the device so the assessment workflow can operate offline.
 
-**Project status:** Research prototype in development. This README describes the planned system and evaluation. Datasets, final class coverage, model version, mobile runtime, device performance, and release artifacts are pending verification.
+**Project status:** Research prototype in development. The bundled baseline detector supports offline photo analysis. Custom model training, dataset selection, and formal evaluation are planned.
+
+## Build and run the offline baseline
+
+The Android prototype can analyze photos from the camera or gallery using Google's pretrained EfficientDet-Lite0 (int8) detector with MediaPipe Tasks Vision. The baseline detects general-purpose object classes. See [Google's Object Detector documentation](https://developers.google.com/edge/mediapipe/solutions/vision/object_detector#efficientdet-lite0-model-recommended) for model details. The model weights are downloaded separately and bundled into the APK at build time.
+
+1. Install Flutter and the Android SDK. Run `flutter doctor -v` to identify missing Android tooling. In Android Studio's SDK Manager, install Android SDK Platform 36 and NDK (Side by side) `28.2.13676358` for the setup used to build this prototype.
+2. From the cloned repository root, run the following in PowerShell to download the pinned model and check its SHA-256 hash.
+
+   ```powershell
+   $asset = 'android/app/src/main/assets/efficientdet_lite0.tflite'
+   New-Item -ItemType Directory -Force -Path (Split-Path $asset) | Out-Null
+   Invoke-WebRequest -Uri 'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite' -OutFile $asset -ErrorAction Stop
+   $expected = '0720BF247BD76E6594EA28FA9C6F7C5242BE774818997DBBEFFC4DA460C723BB'
+   if ((Get-FileHash -LiteralPath $asset -Algorithm SHA256 -ErrorAction Stop).Hash -ne $expected) {
+       throw 'Model checksum mismatch. Download the pinned model again before building.'
+   }
+   ```
+
+3. Run `flutter pub get`, then `flutter build apk --debug`. The APK is written to `build/app/outputs/flutter-apk/app-debug.apk`.
+4. Install the APK on an Android phone. Turn on airplane mode, turn off Wi-Fi, and use **Choose photo** with an image stored on the device. Check that Image Analysis opens and displays the expected detections for a clear example such as a photo of a person or a car.
+
+The initial setup and build may need an internet connection. Photo inference runs locally with the bundled model. See [RESEARCH_PLAN.md](RESEARCH_PLAN.md) for the planned evaluation.
 
 ## Research question
 

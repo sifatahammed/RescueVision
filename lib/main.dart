@@ -385,34 +385,83 @@ Future<List<File>> _listAssessments() async {
   return files..sort((a, b) => b.path.compareTo(a.path));
 }
 
-class _ResearchLabPage extends StatelessWidget {
+class _ResearchLabPage extends StatefulWidget {
   const _ResearchLabPage();
 
   @override
-  Widget build(BuildContext context) => const _SectionPage(
+  State<_ResearchLabPage> createState() => _ResearchLabPageState();
+}
+
+class _ResearchLabPageState extends State<_ResearchLabPage> {
+  static const _channel = MethodChannel('rescue_vision/detector');
+  Map<Object?, Object?>? _results;
+  String? _error;
+  bool _running = false;
+
+  Future<void> _runBenchmark() async {
+    setState(() {
+      _running = true;
+      _error = null;
+    });
+    try {
+      final result = await _channel.invokeMapMethod<Object?, Object?>('benchmarkPhoto');
+      if (mounted && result != null) setState(() => _results = result);
+    } on PlatformException catch (error) {
+      if (mounted) setState(() => _error = error.message ?? 'Benchmark failed.');
+    } on MissingPluginException {
+      if (mounted) setState(() => _error = 'Device benchmarking requires Android.');
+    } finally {
+      if (mounted) setState(() => _running = false);
+    }
+  }
+
+  String _latency(String key) {
+    final value = _results?[key] as num?;
+    return value == null ? '—' : '${value.toStringAsFixed(1)} ms';
+  }
+
+  @override
+  Widget build(BuildContext context) => _SectionPage(
     title: 'Research Lab',
     children: [
-      Card(
+      const Card(
         child: ListTile(
           leading: Icon(Icons.memory_outlined),
           title: Text('EfficientDet-Lite0'),
-          subtitle: Text('Bundled baseline model'),
+          subtitle: Text('Bundled baseline · CPU'),
         ),
       ),
-      SizedBox(height: 24),
-      Text('Device benchmarks'),
-      SizedBox(height: 8),
+      const SizedBox(height: 24),
+      Text('Device benchmark', style: Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height: 8),
+      const Text('Choose one local photo for 10 warm-up runs and 50 timed runs.'),
+      const SizedBox(height: 12),
+      FilledButton.icon(
+        onPressed: _running ? null : _runBenchmark,
+        icon: const Icon(Icons.speed),
+        label: Text(_running ? 'Benchmark in progress…' : 'Choose photo and run'),
+      ),
+      if (_running) const LinearProgressIndicator(semanticsLabel: 'Benchmark in progress'),
+      if (_error case final error?) Text(error, style: TextStyle(
+        color: Theme.of(context).colorScheme.error,
+      )),
+      const SizedBox(height: 12),
       Card(
         child: Column(
           children: [
-            ListTile(title: Text('Median latency'), trailing: Text('—')),
-            Divider(height: 1),
-            ListTile(title: Text('95th-percentile latency'), trailing: Text('—')),
+            ListTile(title: const Text('Median latency'), trailing: Text(_latency('medianMs'))),
+            const Divider(height: 1),
+            ListTile(title: const Text('95th-percentile latency'), trailing: Text(_latency('p95Ms'))),
           ],
         ),
       ),
-      SizedBox(height: 8),
-      Text('Benchmark results and custom model evaluation are pending.'),
+      if (_results case final result?) ...[
+        const SizedBox(height: 8),
+        Text('${result['device']} · Android ${result['android']}'),
+        Text('${result['width']} × ${result['height']} decoded pixels'),
+      ],
+      const SizedBox(height: 8),
+      const Text('Timing covers the detector call. Photo decoding and screen rendering are excluded.'),
     ],
   );
 }

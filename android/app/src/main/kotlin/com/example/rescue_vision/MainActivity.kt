@@ -36,8 +36,8 @@ class MainActivity : FlutterActivity() {
                 when {
                     call.method == "exportAssessment" -> exportAssessment(call, result)
                     call.method == "assessmentDirectory" -> result.success(noBackupFilesDir.resolve("assessments").path)
-                    call.method != "pickAndAnalyze" && call.method != "captureAndAnalyze" -> result.notImplemented()
-                    pending != null -> result.error("busy", "Analysis is already in progress.", null)
+                    call.method !in setOf("pickAndAnalyze", "captureAndAnalyze", "benchmarkPhoto") -> result.notImplemented()
+                    pending != null || pendingExport != null -> result.error("busy", "Another action is already in progress.", null)
                     else -> {
                         val useCamera = call.method == "captureAndAnalyze"
                         pending = result
@@ -56,7 +56,7 @@ class MainActivity : FlutterActivity() {
                                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                                     addCategory(Intent.CATEGORY_OPENABLE)
                                     type = "image/*"
-                                }, PICK_PHOTO)
+                                }, if (call.method == "benchmarkPhoto") BENCHMARK_PHOTO else PICK_PHOTO)
                             }
                         } catch (_: Exception) {
                             cameraPhoto?.delete()
@@ -76,7 +76,7 @@ class MainActivity : FlutterActivity() {
             finishExport(resultCode, data?.data)
             return
         }
-        if (requestCode != PICK_PHOTO && requestCode != TAKE_PHOTO) return
+        if (requestCode != PICK_PHOTO && requestCode != TAKE_PHOTO && requestCode != BENCHMARK_PHOTO) return
         val result = pending ?: return
         val uri = data?.data
         val photo = if (requestCode == TAKE_PHOTO) cameraPhoto else null
@@ -98,6 +98,8 @@ class MainActivity : FlutterActivity() {
                             ?: throw FileNotFoundException("The camera did not return a photo.")
                     }
                     analyze(bitmap)
+                } else if (requestCode == BENCHMARK_PHOTO) {
+                    benchmark(uri ?: throw FileNotFoundException("No photo selected."))
                 } else {
                     analyze(decodePhoto(uri ?: throw FileNotFoundException("No photo selected.")))
                 }
@@ -112,6 +114,7 @@ class MainActivity : FlutterActivity() {
                         Log.w("RescueVision", "Photo analysis failed", error)
                         val message = if (error is FileNotFoundException)
                             "The offline model or selected photo is unavailable."
+                        else if (requestCode == BENCHMARK_PHOTO) "Could not complete the device benchmark."
                         else "Could not analyze this photo on the device."
                         result.error("analysis", message, null)
                     },
@@ -170,6 +173,42 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun benchmark(uri: Uri): Map<String, Any> {
+        val bitmap = decodePhoto(uri)
+        val width = bitmap.width
+        val height = bitmap.height
+        val samples = createDetector().use { detector ->
+            val image = BitmapImageBuilder(bitmap).build()
+            try {
+                repeat(10) { detector.detect(image) }
+                List(50) {
+                    val start = System.nanoTime()
+                    detector.detect(image)
+                    (System.nanoTime() - start) / 1_000_000.0
+                }.sorted()
+            } finally {
+                image.close()
+            }
+        }
+        return mapOf(
+            "medianMs" to (samples[24] + samples[25]) / 2,
+            "p95Ms" to samples[47],
+            "device" to Build.MODEL,
+            "android" to Build.VERSION.RELEASE,
+            "width" to width,
+            "height" to height,
+        )
+    }
+
+    private fun createDetector(): ObjectDetector {
+        val options = ObjectDetector.ObjectDetectorOptions.builder()
+            .setBaseOptions(BaseOptions.builder().setModelAssetPath(MODEL).build())
+            .setScoreThreshold(0.35f)
+            .setMaxResults(10)
+            .build()
+        return ObjectDetector.createFromOptions(this, options)
+    }
+
     private fun analyze(bitmap: Bitmap): Map<String, Any> {
         assets.open(MODEL).close()
         val width = bitmap.width
@@ -178,12 +217,7 @@ class MainActivity : FlutterActivity() {
             check(bitmap.compress(Bitmap.CompressFormat.JPEG, 88, stream))
             stream.toByteArray()
         }
-        val options = ObjectDetector.ObjectDetectorOptions.builder()
-            .setBaseOptions(BaseOptions.builder().setModelAssetPath(MODEL).build())
-            .setScoreThreshold(0.35f)
-            .setMaxResults(10)
-            .build()
-        val detections = ObjectDetector.createFromOptions(this, options).use { detector ->
+        val detections = createDetector().use { detector ->
             val image = BitmapImageBuilder(bitmap).build()
             try {
                 detector.detect(image).detections().mapNotNull { detection ->
@@ -236,6 +270,7 @@ class MainActivity : FlutterActivity() {
     private companion object {
         const val PICK_PHOTO = 410
         const val TAKE_PHOTO = 411
+        const val BENCHMARK_PHOTO = 413
         const val EXPORT_ASSESSMENT = 412
         const val MODEL = "efficientdet_lite0.tflite"
     }

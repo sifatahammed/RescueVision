@@ -57,11 +57,28 @@ The application will separate image capture, preprocessing, inference, local sto
 | Research tools | Baseline comparison, reproducible training notebook, dataset provenance and licensing, and a research report with GitHub documentation | Research Lab with model information and performance metrics, baseline and custom model selection, adjustable confidence threshold, repeatable device benchmarks, and robustness and threshold analysis |
 | Release | Physical Android device testing, including airplane-mode inference, and an installable APK | Sustained live-camera measurements if live detection is implemented |
 
-## Model training and reproducibility
+## Dataset and custom model training
 
-The study will start from a lightweight, general-purpose pretrained detector and fine-tune it on disaster imagery. A compact YOLO-family model is a candidate, subject to dataset compatibility, licensing, and export tests. Target classes are people, vehicles, visibly damaged buildings, and rubble or debris. Final coverage depends on the quality and availability of annotations. The custom detector will include at least one disaster-specific class with enough annotated examples for a preliminary evaluation.
+### Dataset selection
 
-The training notebook and supporting scripts will document dataset versions, sources, licenses, annotation definitions, preprocessing, split construction, configurations, dependencies, and training logs. Dataset selection will prioritize ground-level imagery and check for duplicate or near-duplicate images. Where possible, splits will separate disaster events or source sequences to reduce leakage. Model versions and hashes will identify the evaluated artifacts, and export tests will compare mobile predictions with the original model's outputs.
+The first experiment uses [TornadoNet](https://huggingface.co/datasets/crumeike/tornadonet-datasets), a collection of street-level post-tornado images with building bounding boxes. It was selected because it provides object-level annotations from the ground, which suit the Android photo workflow. The notebook maps damage states DS1–DS4 to one class, **visibly damaged building**, and retains images without damaged-building labels as potential negatives. Review the [published class map](https://huggingface.co/datasets/crumeike/tornadonet-datasets/blob/main/tornadonet.yaml) and the [dataset paper](https://arxiv.org/abs/2603.11557).
+
+The dataset is released under **CC BY-NC-SA 4.0**. Keep the downloaded images outside Git and review the applicable terms before distributing images, checkpoints, or an APK containing a trained model. The imagery comes from one tornado outbreak and was captured with vehicle-mounted panoramic cameras. A location-held-out result measures transfer within that dataset. Performance on other hazards and ordinary phone imagery requires separate evaluation.
+
+### Download and prepare the dataset in Colab
+
+1. Open the [training notebook](research/Rescue_Vision_Colab.ipynb) in Google Colab. Run the package-install cell and the CPU build and smoke-test cell. These checks use synthetic input and do not download the training dataset or pretrained weights.
+2. Run the dataset setup cell. It downloads the images and YOLO labels from `crumeike/tornadonet-datasets` through Hugging Face. Allow about 6 GB for the dataset, plus space for the environment and training outputs. The notebook records the resolved dataset revision in `dataset_revision.txt`.
+3. Run the audit and review the displayed boxes, class counts, and inferred location groups. The notebook checks labels, removes exact duplicates and repeated source frames, then creates location-separated training, validation, and test sets. Keep `split_manifest.json` with the results so the same split can be reproduced.
+
+### Train, evaluate, and save the custom model
+
+1. Select a Colab GPU runtime. Keep `MODELS = ('yolov8n.pt',)` for the first run. Add `'yolov8s.pt'` to compare a larger model using the same split and training settings.
+2. Set `RUN_TRAINING = True`. Rerun the settings cell as needed, then run the training cell. Fine-tuning starts from pretrained weights and saves the custom checkpoint as `/content/rescue_vision_results/<run-name>/weights/best.pt`.
+3. Use validation results to select the checkpoint. Set `FINAL_CHECKPOINT` to its path and `RUN_FINAL_TEST = True`, then run the final evaluation cell. Keep the test split held out until model and threshold selection are complete.
+4. Download the results folder before closing Colab. Keep the checkpoint, dataset revision, split manifest, run configuration, and measured results together.
+
+The Android app currently runs EfficientDet-Lite0. The custom `best.pt` checkpoint needs a compatible mobile export and a prediction parity check before Android integration. Report damaged-building accuracy on the held-out dataset. Compare Android latency using the same device and input photos once a compatible export is available. A shared-class accuracy comparison requires a separately annotated evaluation set.
 
 ## Planned experiments
 

@@ -33,6 +33,7 @@ The initial setup and build may need an internet connection. Photo inference run
 - **Offline photo analysis** accepts camera or gallery photos and runs the bundled EfficientDet-Lite0 detector on the device. Image Analysis shows bounding boxes, labels, and confidence scores. Adjust the minimum confidence, hide boxes to inspect the photo, and zoom in or reset the view.
 - **Live detection** runs EfficientDet-Lite0 on rear-camera frames with CameraX. Open **Detect → Start live camera** to see boxes, labels, and confidence scores. Use **Pause** to inspect a frame or adjust **Minimum confidence**. Tap **Analyze this frame** to run photo analysis on the displayed frame and carry the confidence threshold into Image Analysis. From there, add notes or GPS and save the result to History.
 - **Assessment History** stores photos, detections, notes, and optional GPS coordinates with reported accuracy on the device. Refresh the list, sort by newest or oldest, and reopen or delete saved assessments. Export results as JSON or CSV. Coordinates are included only when **Include GPS in export** is enabled.
+- **Live camera benchmark** runs from the live camera screen. Tap **Run benchmark** for a 3-second warm-up and a 15-second measurement. The result shows analyzed frames per second, frame count, and median and 95th-percentile detector latency. Analysis is capped at 5 FPS, so the result describes the current app configuration. Use **Copy results** for a summary or **Save CSV** for one row per measured frame with timing and device details.
 - **Research Lab** runs 10 warm-up passes and 50 timed detector calls on a selected photo. It reports median and 95th-percentile latency and the fastest-to-slowest range. Export individual timings to CSV or copy the summary to the clipboard. The measurement covers the detector call and excludes photo decoding and screen rendering.
 
 ## Research question
@@ -102,7 +103,7 @@ The Android baseline supports offline camera and gallery photo analysis, local a
 
 1. Fine-tune a custom detector on TornadoNet and evaluate it on held-out locations.
 2. Export the selected checkpoint, check prediction parity, and compare on-device latency with the baseline.
-3. Measure sustained live-camera performance and publish the methodology, measured results, and limitations.
+3. Record repeated live-camera runs on Android and publish the methodology, measured results, and limitations.
 
 ## Responsible use and limitations
 

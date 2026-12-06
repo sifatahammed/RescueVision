@@ -1,11 +1,19 @@
 package com.example.rescue_vision
 
+import android.Manifest
 import android.app.Activity
 import android.content.ClipData
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Build
 import android.provider.MediaStore
 import android.util.Log
@@ -29,11 +37,20 @@ class MainActivity : FlutterActivity() {
     private var cameraPhoto: File? = null
     private var pendingExport: Pair<MethodChannel.Result, String>? = null
 
+    private val locationManager by lazy { getSystemService(LOCATION_SERVICE) as LocationManager }
+    private val locationHandler = Handler(Looper.getMainLooper())
+    private var locationResult: MethodChannel.Result? = null
+    private var gpsListener: LocationListener? = null
+    private val gpsTimeout = Runnable {
+        failLocation("No GPS fix yet. Try again outdoors or save without a location.")
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rescue_vision/detector")
             .setMethodCallHandler { call, result ->
                 when {
+                    call.method == "assessmentLocation" -> requestAssessmentLocation(result)
                     call.method == "exportAssessment" -> exportAssessment(call, result)
                     call.method == "assessmentDirectory" -> result.success(noBackupFilesDir.resolve("assessments").path)
                     call.method !in setOf("pickAndAnalyze", "captureAndAnalyze", "benchmarkPhoto") -> result.notImplemented()
@@ -185,14 +202,17 @@ class MainActivity : FlutterActivity() {
                     val start = System.nanoTime()
                     detector.detect(image)
                     (System.nanoTime() - start) / 1_000_000.0
-                }.sorted()
+                }
             } finally {
                 image.close()
             }
         }
+        val sorted = samples.sorted()
         return mapOf(
-            "medianMs" to (samples[24] + samples[25]) / 2,
-            "p95Ms" to samples[47],
+            "medianMs" to (sorted[24] + sorted[25]) / 2,
+            "p95Ms" to sorted[47],
+            "samplesMs" to samples,
+            "warmupRuns" to 10,
             "device" to Build.MODEL,
             "android" to Build.VERSION.RELEASE,
             "width" to width,
@@ -258,7 +278,83 @@ class MainActivity : FlutterActivity() {
             MediaStore.Images.Media.getBitmap(contentResolver, uri)
         }
 
+    private fun requestAssessmentLocation(result: MethodChannel.Result) {
+        if (locationResult != null) {
+            result.error("location_busy", "A location request is already in progress.", null)
+            return
+        }
+        locationResult = result
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                LOCATION_PERMISSION,
+            )
+            return
+        }
+        startGpsFix()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != LOCATION_PERMISSION || locationResult == null) return
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            startGpsFix()
+        } else {
+            failLocation("Precise location permission was not granted. You can save without a location.")
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun startGpsFix() {
+        try {
+            if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                failLocation("GPS is turned off. You can save without a location.")
+                return
+            }
+            val listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    val result = locationResult ?: return
+                    clearLocationRequest()
+                    result.success(mapOf(
+                        "latitude" to location.latitude,
+                        "longitude" to location.longitude,
+                        "accuracyMeters" to if (location.hasAccuracy()) location.accuracy.toDouble() else null,
+                        "source" to LocationManager.GPS_PROVIDER,
+                    ))
+                }
+                override fun onProviderDisabled(provider: String) {
+                    failLocation("GPS was turned off. You can save without a location.")
+                }
+                override fun onProviderEnabled(provider: String) {}
+                override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+            }
+            gpsListener = listener
+            locationHandler.postDelayed(gpsTimeout, 20_000)
+            locationManager.requestLocationUpdates(
+                LocationManager.GPS_PROVIDER, 0L, 0f, listener, Looper.getMainLooper(),
+            )
+        } catch (_: Exception) {
+            failLocation("Could not get a GPS location. You can save without it.")
+        }
+    }
+
+    private fun failLocation(message: String) {
+        val result = locationResult
+        clearLocationRequest()
+        result?.error("location_unavailable", message, null)
+    }
+
+    private fun clearLocationRequest() {
+        locationHandler.removeCallbacks(gpsTimeout)
+        gpsListener?.let { listener -> runCatching { locationManager.removeUpdates(listener) } }
+        gpsListener = null
+        locationResult = null
+    }
+
     override fun onDestroy() {
+        clearLocationRequest()
         pending = null
         pendingExport = null
         cameraPhoto?.delete()
@@ -268,6 +364,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private companion object {
+        const val LOCATION_PERMISSION = 414
         const val PICK_PHOTO = 410
         const val TAKE_PHOTO = 411
         const val BENCHMARK_PHOTO = 413

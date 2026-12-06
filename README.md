@@ -4,7 +4,7 @@
 
 Rescue Vision is a noncommercial research project investigating whether lightweight computer vision can support visual assessment after disasters when internet connectivity and computing resources are limited. The Android prototype analyzes photos on the device so the assessment workflow can operate offline.
 
-**Project status:** Research prototype in development. The bundled baseline detector supports offline photo analysis. Custom model training, dataset selection, and formal evaluation are planned.
+**Project status:** Research prototype in development. The bundled baseline detector supports offline photo analysis. TornadoNet is selected for the first custom detector experiment. Training and formal evaluation are pending.
 
 ## Build and run the offline baseline
 
@@ -27,6 +27,12 @@ The Android prototype can analyze photos from the camera or gallery using Google
 4. Install the APK on an Android phone. Turn on airplane mode, turn off Wi-Fi, and use **Choose photo** with an image stored on the device. Check that Image Analysis opens and displays the expected detections for a clear example such as a photo of a person or a car.
 
 The initial setup and build may need an internet connection. Photo inference runs locally with the bundled model. See [RESEARCH_PLAN.md](RESEARCH_PLAN.md) for the planned evaluation.
+
+## Prototype features
+
+- **Offline photo analysis** accepts camera or gallery photos and runs the bundled EfficientDet-Lite0 detector on the device. Image Analysis shows bounding boxes, labels, and confidence scores. Adjust the minimum confidence, hide boxes to inspect the photo, and zoom in or reset the view.
+- **Assessment History** stores photos, detections, notes, and optional GPS coordinates with reported accuracy on the device. Refresh the list, sort by newest or oldest, and reopen or delete saved assessments. Export results as JSON or CSV. Coordinates are included only when **Include GPS in export** is enabled.
+- **Research Lab** runs 10 warm-up passes and 50 timed detector calls on a selected photo. It reports median and 95th-percentile latency and the fastest-to-slowest range. Export individual timings to CSV or copy the summary to the clipboard. The measurement covers the detector call and excludes photo decoding and screen rendering.
 
 ## Research question
 
@@ -89,20 +95,19 @@ The Android app currently runs EfficientDet-Lite0. The custom `best.pt` checkpoi
 | Environmental robustness | Apply reduced brightness, blur, and simulated haze at documented severity levels to the same held-out images. Compare performance with the original images. |
 | Confidence threshold sensitivity | Sweep confidence thresholds and measure precision, recall, false positives, and false negatives. Use validation data to select thresholds and report final performance on held-out test data. |
 
-## Roadmap and repository materials
+## Roadmap
 
-1. Verify a baseline detector on a physical Android device and establish the offline camera and gallery workflow.
-2. Select and document a dataset, fine-tune the custom detector, and verify its mobile export.
-3. Run comparative evaluation and device benchmarks, then integrate the planned research and assessment tools.
-4. Package the tested APK and document the methodology, measured results, and limitations.
+The Android baseline supports offline camera and gallery photo analysis, local assessments, and device benchmarking. The repository includes the Flutter app, research plan, and Colab notebook.
 
-The planned repository materials include the Flutter application, training notebook and dataset preparation scripts, benchmark and evaluation code, and research documentation. Release materials will include an APK and documentation for verified model artifacts as they become available.
+1. Fine-tune a custom detector on TornadoNet and evaluate it on held-out locations.
+2. Export the selected checkpoint, check prediction parity, and compare on-device latency with the baseline.
+3. Extend the prototype with live camera detection and publish the methodology, measured results, and limitations.
 
 ## Responsible use and limitations
 
 Rescue Vision is intended for research and demonstration. Treat detections as cues for human verification. Missed detections are possible, especially with poor visibility, occlusion, small objects, or imagery that differs from the training data. A bounding box around visible damage cannot establish structural safety. The planned synthetic robustness tests provide preliminary evidence about image degradation, while operational use would require field validation.
 
-The proposed app will keep assessments on the device and allow users to delete them. Camera and location permissions will be handled explicitly, and users will control exports that may contain sensitive images or coordinates.
+Assessments are stored on the device and can be deleted from History. Location is requested only when added to an assessment. Assessment exports contain detection data, settings, and notes. Include GPS coordinates only when the export calls for them.
 
 ## Future research
 

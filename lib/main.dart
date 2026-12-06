@@ -6,6 +6,19 @@ import 'package:flutter/services.dart';
 
 void main() => runApp(const RescueVisionApp());
 
+String _encodeCsv(List<List<Object?>> rows) {
+  return "${rows.map((row) => row.map(_csvCell).join(',')).join('\r\n')}\r\n";
+}
+
+String _csvCell(Object? value) {
+  final text = value?.toString() ?? '';
+  final safe = value is String && RegExp(r'^[\s]*[=+\-@]').hasMatch(text)
+      ? "'$text"
+      : text;
+  final escaped = safe.replaceAll('"', '""');
+  return '"$escaped"';
+}
+
 class RescueVisionApp extends StatefulWidget {
   const RescueVisionApp({super.key});
 
@@ -19,7 +32,10 @@ class _RescueVisionAppState extends State<RescueVisionApp> {
   bool _busy = false;
   int _section = 0;
 
-  Future<void> _pickAndAnalyze(BuildContext pageContext, {bool useCamera = false}) async {
+  Future<void> _pickAndAnalyze(
+    BuildContext pageContext, {
+    bool useCamera = false,
+  }) async {
     setState(() {
       _busy = true;
       _error = null;
@@ -60,126 +76,162 @@ class _RescueVisionAppState extends State<RescueVisionApp> {
         ),
         scaffoldBackgroundColor: graphite,
       ),
-      home: Builder(builder: (pageContext) => Scaffold(
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _section,
-          onDestinationSelected: (index) {
-            if (!_busy) setState(() => _section = index);
-          },
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
-            NavigationDestination(icon: Icon(Icons.center_focus_strong), label: 'Detect'),
-            NavigationDestination(icon: Icon(Icons.history), label: 'History'),
-            NavigationDestination(icon: Icon(Icons.science_outlined), label: 'Lab'),
-          ],
-        ),
-        body: SafeArea(
-          child: switch (_section) {
-            1 => _LiveDetectionPage(onHome: () => setState(() => _section = 0)),
-            2 => const _AssessmentHistoryPage(),
-            3 => const _ResearchLabPage(),
-            _ => Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1A2926),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: const Padding(
-                        padding: EdgeInsets.all(14),
-                        child: Icon(
-                          Icons.center_focus_strong,
-                          color: mint,
-                          size: 30,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  const Text(
-                    'Rescue Vision',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 48,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -2,
-                      height: 1.05,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Analyze disaster imagery on your device, even offline.',
-                    style: TextStyle(color: muted, fontSize: 17, height: 1.45),
-                  ),
-                  const SizedBox(height: 30),
-                  FilledButton.icon(
-                    onPressed: _busy ? null : () => _pickAndAnalyze(pageContext),
-                    icon: const Icon(Icons.photo_library_outlined),
-                    label: Text(_busy ? 'Analyzing photo…' : 'Choose photo'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: mint,
-                      foregroundColor: graphite,
-                      minimumSize: const Size.fromHeight(58),
-                      textStyle: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    onPressed: _busy
-                        ? null
-                        : () => _pickAndAnalyze(pageContext, useCamera: true),
-                    icon: const Icon(Icons.photo_camera_outlined),
-                    label: const Text('Take photo'),
-                  ),
-                  if (_busy) ...[
-                    const SizedBox(height: 12),
-                    const LinearProgressIndicator(
-                      semanticsLabel: 'Analysis in progress',
-                    ),
-                  ],
-                  if (_error case final error?) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      error,
-                      style: const TextStyle(color: Color(0xFFFFB4AB)),
-                    ),
-                  ],
-                  const SizedBox(height: 28),
-                  const Divider(color: Color(0xFF364044), height: 1),
-                  const ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.offline_bolt_outlined, color: mint),
-                    title: Text('Offline detection'),
-                    subtitle: Text(
-                      'EfficientDet-Lite0 baseline',
-                      style: TextStyle(color: muted),
-                    ),
-                  ),
-                  const Divider(color: Color(0xFF364044), height: 1),
-                  const SizedBox(height: 20),
-                  const Text(
-                    'Research prototype. Verify detections yourself.',
-                    style: TextStyle(color: muted, fontSize: 13),
-                  ),
-                ],
+      home: Builder(
+        builder: (pageContext) => Scaffold(
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _section,
+            onDestinationSelected: (index) {
+              if (!_busy) setState(() => _section = index);
+            },
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.home_outlined),
+                label: 'Home',
               ),
+              NavigationDestination(
+                icon: Icon(Icons.center_focus_strong),
+                label: 'Detect',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.history),
+                label: 'History',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.science_outlined),
+                label: 'Lab',
+              ),
+            ],
+          ),
+          body: SafeArea(
+            child: IndexedStack(
+              index: _section == 3 ? 1 : 0,
+              children: [
+                switch (_section) {
+                  1 => _LiveDetectionPage(
+                    onHome: () => setState(() => _section = 0),
+                  ),
+                  2 => const _AssessmentHistoryPage(),
+                  3 => const SizedBox.shrink(),
+                  _ => Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 560),
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+                        children: [
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF1A2926),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: const Padding(
+                                padding: EdgeInsets.all(14),
+                                child: Icon(
+                                  Icons.center_focus_strong,
+                                  color: mint,
+                                  size: 30,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 28),
+                          const Text(
+                            'Rescue Vision',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 48,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -2,
+                              height: 1.05,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'Analyze disaster imagery on your device, even offline.',
+                            style: TextStyle(
+                              color: muted,
+                              fontSize: 17,
+                              height: 1.45,
+                            ),
+                          ),
+                          const SizedBox(height: 30),
+                          FilledButton.icon(
+                            onPressed: _busy
+                                ? null
+                                : () => _pickAndAnalyze(pageContext),
+                            icon: const Icon(Icons.photo_library_outlined),
+                            label: Text(
+                              _busy ? 'Analyzing photo…' : 'Choose photo',
+                            ),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: mint,
+                              foregroundColor: graphite,
+                              minimumSize: const Size.fromHeight(58),
+                              textStyle: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            onPressed: _busy
+                                ? null
+                                : () => _pickAndAnalyze(
+                                    pageContext,
+                                    useCamera: true,
+                                  ),
+                            icon: const Icon(Icons.photo_camera_outlined),
+                            label: const Text('Take photo'),
+                          ),
+                          if (_busy) ...[
+                            const SizedBox(height: 12),
+                            const LinearProgressIndicator(
+                              semanticsLabel: 'Analysis in progress',
+                            ),
+                          ],
+                          if (_error case final error?) ...[
+                            const SizedBox(height: 12),
+                            Text(
+                              error,
+                              style: const TextStyle(color: Color(0xFFFFB4AB)),
+                            ),
+                          ],
+                          const SizedBox(height: 28),
+                          const Divider(color: Color(0xFF364044), height: 1),
+                          const ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(
+                              Icons.offline_bolt_outlined,
+                              color: mint,
+                            ),
+                            title: Text('Offline detection'),
+                            subtitle: Text(
+                              'EfficientDet-Lite0 baseline',
+                              style: TextStyle(color: muted),
+                            ),
+                          ),
+                          const Divider(color: Color(0xFF364044), height: 1),
+                          const SizedBox(height: 20),
+                          const Text(
+                            'Research prototype. Verify detections yourself.',
+                            style: TextStyle(color: muted, fontSize: 13),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                },
+                const _ResearchLabPage(),
+              ],
             ),
-            ),
-          },
+          ),
         ),
-      )),
+      ),
     );
   }
 }
@@ -223,7 +275,11 @@ class _LiveDetectionPage extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
           ),
           child: const Center(
-            child: Icon(Icons.center_focus_strong, size: 56, color: Color(0xFF51E3BA)),
+            child: Icon(
+              Icons.center_focus_strong,
+              size: 56,
+              color: Color(0xFF51E3BA),
+            ),
           ),
         ),
       ),
@@ -249,6 +305,7 @@ class _AssessmentHistoryPage extends StatefulWidget {
 class _AssessmentHistoryPageState extends State<_AssessmentHistoryPage> {
   late Future<List<File>> _files = _listAssessments();
   bool _opening = false;
+  bool _newestFirst = true;
   bool _deleting = false;
 
   Future<void> _delete(File file) async {
@@ -278,9 +335,8 @@ class _AssessmentHistoryPageState extends State<_AssessmentHistoryPage> {
       await file.delete();
       if (mounted) {
         setState(() => _files = _listAssessments());
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Assessment deleted.')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Assessment deleted.')));
       }
     } on FileSystemException {
       if (mounted) {
@@ -296,7 +352,8 @@ class _AssessmentHistoryPageState extends State<_AssessmentHistoryPage> {
   Future<void> _open(File file) async {
     setState(() => _opening = true);
     try {
-      final assessment = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      final assessment =
+          jsonDecode(await file.readAsString()) as Map<String, dynamic>;
       assessment['image'] = base64Decode(assessment['image'] as String);
       assessment['savedAt'] ??= int.tryParse(
         file.uri.pathSegments.last.replaceFirst('.json', ''),
@@ -324,6 +381,28 @@ class _AssessmentHistoryPageState extends State<_AssessmentHistoryPage> {
     builder: (context, snapshot) => _SectionPage(
       title: 'Assessment History',
       children: [
+        Wrap(
+          spacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed:
+                  _opening ||
+                      _deleting ||
+                      snapshot.connectionState != ConnectionState.done
+                  ? null
+                  : () => setState(() => _files = _listAssessments()),
+              icon: const Icon(Icons.refresh),
+              label: const Text('Refresh'),
+            ),
+            if (snapshot.hasData && snapshot.data!.length > 1)
+              OutlinedButton.icon(
+                onPressed: () => setState(() => _newestFirst = !_newestFirst),
+                icon: const Icon(Icons.swap_vert),
+                label: Text(_newestFirst ? 'Newest first' : 'Oldest first'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
         if (snapshot.connectionState != ConnectionState.done)
           const LinearProgressIndicator()
         else if (snapshot.hasError)
@@ -339,11 +418,14 @@ class _AssessmentHistoryPageState extends State<_AssessmentHistoryPage> {
             child: ListTile(
               leading: Icon(Icons.history),
               title: Text('No saved assessments'),
-              subtitle: Text('Save a result from Image Analysis to find it here.'),
+              subtitle: Text(
+                'Save a result from Image Analysis to find it here.',
+              ),
             ),
           )
         else
-          for (final file in snapshot.data!)
+          for (final file
+              in (_newestFirst ? snapshot.data! : snapshot.data!.reversed))
             Card(
               child: ListTile(
                 leading: const Icon(Icons.photo_outlined),
@@ -380,8 +462,11 @@ Future<Directory> _assessmentDirectory() async {
 
 Future<List<File>> _listAssessments() async {
   final directory = await _assessmentDirectory();
-  final files = await directory.list().where((entry) =>
-      entry is File && entry.path.endsWith('.json')).cast<File>().toList();
+  final files = await directory
+      .list()
+      .where((entry) => entry is File && entry.path.endsWith('.json'))
+      .cast<File>()
+      .toList();
   return files..sort((a, b) => b.path.compareTo(a.path));
 }
 
@@ -397,6 +482,7 @@ class _ResearchLabPageState extends State<_ResearchLabPage> {
   Map<Object?, Object?>? _results;
   String? _error;
   bool _running = false;
+  bool _exportingBenchmark = false;
 
   Future<void> _runBenchmark() async {
     setState(() {
@@ -404,15 +490,116 @@ class _ResearchLabPageState extends State<_ResearchLabPage> {
       _error = null;
     });
     try {
-      final result = await _channel.invokeMapMethod<Object?, Object?>('benchmarkPhoto');
-      if (mounted && result != null) setState(() => _results = result);
+      final result = await _channel.invokeMapMethod<Object?, Object?>(
+        'benchmarkPhoto',
+      );
+      if (mounted && result != null) {
+        setState(
+          () => _results = {
+            ...result,
+            'completedAtUtc': DateTime.now().toUtc().toIso8601String(),
+          },
+        );
+      }
     } on PlatformException catch (error) {
-      if (mounted) setState(() => _error = error.message ?? 'Benchmark failed.');
+      if (mounted) {
+        setState(() => _error = error.message ?? 'Benchmark failed.');
+      }
     } on MissingPluginException {
-      if (mounted) setState(() => _error = 'Device benchmarking requires Android.');
+      if (mounted) {
+        setState(() => _error = 'Device benchmarking requires Android.');
+      }
     } finally {
       if (mounted) setState(() => _running = false);
     }
+  }
+
+  Future<void> _saveBenchmark(Map<Object?, Object?> result) async {
+    setState(() {
+      _exportingBenchmark = true;
+      _error = null;
+    });
+    try {
+      final samples = (result['samplesMs'] as List).cast<num>();
+      final runTime = result['completedAtUtc'] as String;
+      final metadata = [
+        runTime,
+        'EfficientDet-Lite0',
+        'CPU',
+        result['device'],
+        result['android'],
+        result['width'],
+        result['height'],
+        result['warmupRuns'],
+        samples.length,
+        result['medianMs'],
+        result['p95Ms'],
+      ];
+      final rows = [
+        [
+          'completed_at_utc',
+          'model',
+          'delegate',
+          'device',
+          'android',
+          'image_width',
+          'image_height',
+          'warmup_runs',
+          'timed_runs',
+          'median_ms',
+          'p95_ms',
+          'run_index',
+          'latency_ms',
+        ],
+        for (final (i, sample) in samples.indexed) [...metadata, i + 1, sample],
+      ];
+      final saved = await _channel.invokeMethod<bool>('exportAssessment', {
+        'name':
+            'rescue-vision-benchmark-${DateTime.now().microsecondsSinceEpoch}.csv',
+        'mime': 'text/csv',
+        'content': _encodeCsv(rows),
+      });
+      if (mounted && saved == true) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Benchmark CSV saved.')));
+      }
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Could not save the benchmark CSV.');
+    } finally {
+      if (mounted) setState(() => _exportingBenchmark = false);
+    }
+  }
+
+  Future<void> _copySummary(Map<Object?, Object?> result) async {
+    final summary = [
+      'Rescue Vision · EfficientDet-Lite0 (CPU)',
+      '${result['device']} · Android ${result['android']}',
+      '${result['width']} × ${result['height']} decoded pixels',
+      'Median: ${_latency('medianMs')}',
+      '95th percentile: ${_latency('p95Ms')}',
+      'Fastest–slowest: ${_latencyRange()}',
+      'Detector call only',
+    ].join('\n');
+    try {
+      await Clipboard.setData(ClipboardData(text: summary));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Benchmark summary copied.')),
+      );
+    } on PlatformException {
+      if (mounted) {
+        setState(() => _error = 'Could not copy the benchmark summary.');
+      }
+    }
+  }
+
+  String _latencyRange() {
+    final samples = (_results?['samplesMs'] as List?)?.cast<num>();
+    if (samples == null || samples.isEmpty) return '—';
+    final fastest = samples.reduce((a, b) => a < b ? a : b);
+    final slowest = samples.reduce((a, b) => a > b ? a : b);
+    return '${fastest.toStringAsFixed(1)}–${slowest.toStringAsFixed(1)} ms';
   }
 
   String _latency(String key) {
@@ -434,24 +621,42 @@ class _ResearchLabPageState extends State<_ResearchLabPage> {
       const SizedBox(height: 24),
       Text('Device benchmark', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 8),
-      const Text('Choose one local photo for 10 warm-up runs and 50 timed runs.'),
+      const Text(
+        'Choose one local photo for 10 warm-up runs and 50 timed runs.',
+      ),
       const SizedBox(height: 12),
       FilledButton.icon(
-        onPressed: _running ? null : _runBenchmark,
+        onPressed: _running || _exportingBenchmark ? null : _runBenchmark,
         icon: const Icon(Icons.speed),
-        label: Text(_running ? 'Benchmark in progress…' : 'Choose photo and run'),
+        label: Text(
+          _running ? 'Benchmark in progress…' : 'Choose photo and run',
+        ),
       ),
-      if (_running) const LinearProgressIndicator(semanticsLabel: 'Benchmark in progress'),
-      if (_error case final error?) Text(error, style: TextStyle(
-        color: Theme.of(context).colorScheme.error,
-      )),
+      if (_running)
+        const LinearProgressIndicator(semanticsLabel: 'Benchmark in progress'),
+      if (_error case final error?)
+        Text(
+          error,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
       const SizedBox(height: 12),
       Card(
         child: Column(
           children: [
-            ListTile(title: const Text('Median latency'), trailing: Text(_latency('medianMs'))),
+            ListTile(
+              title: const Text('Median latency'),
+              trailing: Text(_latency('medianMs')),
+            ),
             const Divider(height: 1),
-            ListTile(title: const Text('95th-percentile latency'), trailing: Text(_latency('p95Ms'))),
+            ListTile(
+              title: const Text('95th-percentile latency'),
+              trailing: Text(_latency('p95Ms')),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              title: const Text('Fastest–slowest run'),
+              trailing: Text(_latencyRange()),
+            ),
           ],
         ),
       ),
@@ -459,9 +664,24 @@ class _ResearchLabPageState extends State<_ResearchLabPage> {
         const SizedBox(height: 8),
         Text('${result['device']} · Android ${result['android']}'),
         Text('${result['width']} × ${result['height']} decoded pixels'),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: _running || _exportingBenchmark
+              ? null
+              : () => _saveBenchmark(result),
+          icon: const Icon(Icons.download_outlined),
+          label: const Text('Save benchmark CSV'),
+        ),
+        OutlinedButton.icon(
+          onPressed: _running ? null : () => _copySummary(result),
+          icon: const Icon(Icons.copy_outlined),
+          label: const Text('Copy benchmark summary'),
+        ),
       ],
       const SizedBox(height: 8),
-      const Text('Timing covers the detector call. Photo decoding and screen rendering are excluded.'),
+      const Text(
+        'Timing covers the detector call. Photo decoding and screen rendering are excluded.',
+      ),
     ],
   );
 }
@@ -479,13 +699,25 @@ class _ImageAnalysisScreen extends StatefulWidget {
 class _ImageAnalysisScreenState extends State<_ImageAnalysisScreen> {
   static const _minimumConfidence = 0.35;
   late bool _saved = widget.saved;
+  bool _showDetectionBoxes = true;
   late double _confidenceThreshold =
       (widget.result['confidenceThreshold'] as num?)?.toDouble() ??
       _minimumConfidence;
   bool _saving = false;
 
   bool _exporting = false;
+  bool _includeLocationInExport = false;
   late int? _savedAt = widget.result['savedAt'] as int?;
+
+  late final TextEditingController _notes = TextEditingController(
+    text: widget.result['notes'] as String? ?? '',
+  );
+
+  @override
+  void dispose() {
+    _notes.dispose();
+    super.dispose();
+  }
 
   Future<void> _export({required bool csv}) async {
     setState(() => _exporting = true);
@@ -493,26 +725,66 @@ class _ImageAnalysisScreenState extends State<_ImageAnalysisScreen> {
       final elapsed = _savedAt;
       final savedAt = elapsed == null
           ? null
-          : DateTime.fromMicrosecondsSinceEpoch(elapsed, isUtc: true).toIso8601String();
+          : DateTime.fromMicrosecondsSinceEpoch(
+              elapsed,
+              isUtc: true,
+            ).toIso8601String();
       final model = widget.result['model'] as String? ?? 'EfficientDet-Lite0';
       final detections = (widget.result['detections'] as List)
           .cast<Map>()
-          .where((item) => (item['score'] as num) + 0.0000001 >= _confidenceThreshold)
+          .where(
+            (item) =>
+                (item['score'] as num) + 0.0000001 >= _confidenceThreshold,
+          )
           .map((item) => Map<String, Object?>.from(item))
           .toList();
       final width = widget.result['width'];
       final height = widget.result['height'];
+      final notes = _notes.text.trim();
+      final location = _includeLocationInExport ? _location : null;
+      final gpsFields = [
+        location?['latitude'],
+        location?['longitude'],
+        location?['accuracyMeters'],
+        location?['source'],
+      ];
       final metadata = [savedAt, model, _confidenceThreshold, width, height];
       final rows = [
-        ['saved_at_utc', 'model', 'minimum_confidence', 'image_width',
-          'image_height', 'label', 'score', 'left', 'top', 'right', 'bottom'],
-        if (detections.isEmpty) [...metadata, '', '', '', '', '', ''],
+        [
+          'saved_at_utc',
+          'model',
+          'minimum_confidence',
+          'image_width',
+          'image_height',
+          'label',
+          'score',
+          'left',
+          'top',
+          'right',
+          'bottom',
+          'notes',
+          'latitude',
+          'longitude',
+          'accuracy_m',
+          'location_source',
+        ],
+        if (detections.isEmpty)
+          [...metadata, '', '', '', '', '', '', notes, ...gpsFields],
         for (final item in detections)
-          [...metadata, item['label'], item['score'], item['left'],
-            item['top'], item['right'], item['bottom']],
+          [
+            ...metadata,
+            item['label'],
+            item['score'],
+            item['left'],
+            item['top'],
+            item['right'],
+            item['bottom'],
+            notes,
+            ...gpsFields,
+          ],
       ];
       final content = csv
-          ? rows.map((row) => row.map(_csvCell).join(',')).join('\r\n') + '\r\n'
+          ? _encodeCsv(rows)
           : const JsonEncoder.withIndent('  ').convert({
               'savedAtUtc': savedAt,
               'model': model,
@@ -520,18 +792,21 @@ class _ImageAnalysisScreenState extends State<_ImageAnalysisScreen> {
               'imageWidth': width,
               'imageHeight': height,
               'boxCoordinates': 'normalized',
+              'notes': notes,
+              if (location != null)
+                'location': Map<String, Object?>.from(location),
               'detections': detections,
             });
       const channel = MethodChannel('rescue_vision/detector');
       final exported = await channel.invokeMethod<bool>('exportAssessment', {
-        'name': 'rescue-vision-${elapsed ?? DateTime.now().microsecondsSinceEpoch}.${csv ? 'csv' : 'json'}',
+        'name':
+            'rescue-vision-${elapsed ?? DateTime.now().microsecondsSinceEpoch}.${csv ? 'csv' : 'json'}',
         'mime': csv ? 'text/csv' : 'application/json',
         'content': content,
       });
       if (mounted && exported == true) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Export saved.')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Export saved.')));
       }
     } catch (_) {
       if (mounted) {
@@ -544,12 +819,50 @@ class _ImageAnalysisScreenState extends State<_ImageAnalysisScreen> {
     }
   }
 
-  String _csvCell(Object? value) {
-    final escaped = (value?.toString() ?? '').replaceAll('"', '""');
-    return '"$escaped"';
+  late Map<Object?, Object?>? _location =
+      widget.result['location'] as Map<Object?, Object?>?;
+  bool _locating = false;
+  String? _locationMessage;
+
+  Future<void> _useLocation() async {
+    setState(() {
+      _locating = true;
+      _locationMessage = null;
+    });
+    try {
+      const channel = MethodChannel('rescue_vision/detector');
+      final location = await channel.invokeMapMethod<Object?, Object?>(
+        'assessmentLocation',
+      );
+      if (mounted && location != null) setState(() => _location = location);
+    } on PlatformException catch (error) {
+      if (mounted) {
+        setState(
+          () => _locationMessage = error.message ?? 'Location unavailable.',
+        );
+      }
+    } on MissingPluginException {
+      if (mounted) {
+        setState(() => _locationMessage = 'Location capture requires Android.');
+      }
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
+
+  String _describeLocation(Map<Object?, Object?> location) {
+    final latitude = (location['latitude'] as num).toStringAsFixed(5);
+    final longitude = (location['longitude'] as num).toStringAsFixed(5);
+    final accuracy = location['accuracyMeters'] as num?;
+    final accuracyText = accuracy == null
+        ? 'Accuracy unavailable'
+        : 'Accuracy ±${accuracy.toStringAsFixed(0)} m';
+    return '$latitude, $longitude · GPS · $accuracyText';
   }
 
   Future<void> _save() async {
+    final notes = _notes.text.trim();
+    FocusScope.of(context).unfocus();
     setState(() => _saving = true);
     try {
       final directory = await _assessmentDirectory();
@@ -557,17 +870,23 @@ class _ImageAnalysisScreenState extends State<_ImageAnalysisScreen> {
       final path = '${directory.path}/$timestamp.json';
       final temporary = File('$path.tmp');
       try {
-        await temporary.writeAsString(jsonEncode({
-          'image': base64Encode(widget.result['image'] as Uint8List),
-          'width': widget.result['width'],
-          'height': widget.result['height'],
-          'detections': (widget.result['detections'] as List)
-              .map((item) => Map<String, Object?>.from(item as Map))
-              .toList(),
-          'model': 'EfficientDet-Lite0',
-          'confidenceThreshold': _confidenceThreshold,
-          'savedAt': timestamp,
-        }), flush: true);
+        await temporary.writeAsString(
+          jsonEncode({
+            'image': base64Encode(widget.result['image'] as Uint8List),
+            'width': widget.result['width'],
+            'height': widget.result['height'],
+            'detections': (widget.result['detections'] as List)
+                .map((item) => Map<String, Object?>.from(item as Map))
+                .toList(),
+            'model': 'EfficientDet-Lite0',
+            'confidenceThreshold': _confidenceThreshold,
+            'savedAt': timestamp,
+            'notes': notes,
+            if (_location case final location?)
+              'location': Map<String, Object?>.from(location),
+          }),
+          flush: true,
+        );
         await temporary.rename(path);
       } finally {
         if (await temporary.exists()) await temporary.delete();
@@ -607,7 +926,9 @@ class _ImageAnalysisScreenState extends State<_ImageAnalysisScreen> {
                   style: TextStyle(color: muted),
                 ),
                 const SizedBox(height: 16),
-                Text('Minimum confidence: ${(_confidenceThreshold * 100).round()}%'),
+                Text(
+                  'Minimum confidence: ${(_confidenceThreshold * 100).round()}%',
+                ),
                 if (!widget.saved)
                   Slider(
                     value: _confidenceThreshold,
@@ -617,31 +938,114 @@ class _ImageAnalysisScreenState extends State<_ImageAnalysisScreen> {
                     label: '${(_confidenceThreshold * 100).round()}%',
                     onChanged: _saved || _saving
                         ? null
-                        : (value) => setState(() => _confidenceThreshold = value),
+                        : (value) =>
+                              setState(() => _confidenceThreshold = value),
                   ),
                 const SizedBox(height: 8),
-                _AnalysisResult(result: {
-                  ...widget.result,
-                  'detections': (widget.result['detections'] as List)
-                      .cast<Map>()
-                      .where((detection) =>
-                          (detection['score'] as num) + 0.0000001 >= _confidenceThreshold)
-                      .toList(),
-                }),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Show detection boxes'),
+                  value: _showDetectionBoxes,
+                  onChanged: (value) =>
+                      setState(() => _showDetectionBoxes = value),
+                ),
+                _AnalysisResult(
+                  showBoxes: _showDetectionBoxes,
+                  result: {
+                    ...widget.result,
+                    'detections': (widget.result['detections'] as List)
+                        .cast<Map>()
+                        .where(
+                          (detection) =>
+                              (detection['score'] as num) + 0.0000001 >=
+                              _confidenceThreshold,
+                        )
+                        .toList(),
+                  },
+                ),
                 const SizedBox(height: 24),
+                if (!_saved || _notes.text.trim().isNotEmpty) ...[
+                  TextField(
+                    controller: _notes,
+                    readOnly: _saved || _saving,
+                    minLines: 2,
+                    maxLines: 4,
+                    maxLength: _saved ? null : 500,
+                    decoration: InputDecoration(
+                      labelText: _saved
+                          ? 'Assessment notes'
+                          : 'Assessment notes (optional)',
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                if (_location case final location?)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.location_on_outlined),
+                    title: const Text('Assessment location'),
+                    subtitle: Text(_describeLocation(location)),
+                    trailing: _saved || _saving || _locating
+                        ? null
+                        : IconButton(
+                            tooltip: 'Remove location',
+                            onPressed: () => setState(() {
+                              _location = null;
+                              _locationMessage = null;
+                            }),
+                            icon: const Icon(Icons.close),
+                          ),
+                  ),
+                if (!_saved && _location == null)
+                  OutlinedButton.icon(
+                    onPressed: _locating || _saving ? null : _useLocation,
+                    icon: const Icon(Icons.my_location),
+                    label: Text(
+                      _locating
+                          ? 'Getting GPS location…'
+                          : 'Use current location',
+                    ),
+                  ),
+                if (_locationMessage case final message?) Text(message),
+                const SizedBox(height: 12),
                 FilledButton.icon(
-                  onPressed: _saved || _saving ? null : _save,
+                  onPressed: _saved || _saving || _locating ? null : _save,
                   icon: Icon(_saved ? Icons.check : Icons.save_outlined),
-                  label: Text(_saved ? 'Assessment saved' : _saving ? 'Saving…' : 'Save assessment'),
+                  label: Text(
+                    _saved
+                        ? 'Assessment saved'
+                        : _saving
+                        ? 'Saving…'
+                        : 'Save assessment',
+                  ),
                 ),
                 if (_saved) ...[
                   const SizedBox(height: 8),
-                  const Text('Exports include detections and settings.'),
+                  const Text(
+                    'Exports include detections, settings, and any assessment notes.',
+                  ),
+                  if (_location != null)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Include GPS in export'),
+                      subtitle: const Text(
+                        'Adds coordinates, accuracy, and location source.',
+                      ),
+                      value: _includeLocationInExport,
+                      onChanged: _exporting
+                          ? null
+                          : (value) => setState(
+                              () => _includeLocationInExport = value,
+                            ),
+                    ),
                   Wrap(
                     spacing: 8,
                     children: [
                       OutlinedButton(
-                        onPressed: _exporting ? null : () => _export(csv: false),
+                        onPressed: _exporting
+                            ? null
+                            : () => _export(csv: false),
                         child: const Text('Export JSON'),
                       ),
                       OutlinedButton(
@@ -666,7 +1070,9 @@ class _ImageAnalysisScreenState extends State<_ImageAnalysisScreen> {
 }
 
 class _AnalysisResult extends StatelessWidget {
-  const _AnalysisResult({required this.result});
+  const _AnalysisResult({required this.result, required this.showBoxes});
+
+  final bool showBoxes;
 
   final Map<Object?, Object?> result;
 
@@ -676,50 +1082,22 @@ class _AnalysisResult extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AspectRatio(
-          aspectRatio: (result['width'] as int) / (result['height'] as int),
-          child: LayoutBuilder(
-            builder: (context, constraints) => Stack(
-              fit: StackFit.expand,
-              children: [
-                Image.memory(result['image'] as Uint8List, fit: BoxFit.fill),
-                for (final detection in detections)
-                  Positioned.fromRect(
-                    rect: Rect.fromLTRB(
-                      (detection['left'] as double) * constraints.maxWidth,
-                      (detection['top'] as double) * constraints.maxHeight,
-                      (detection['right'] as double) * constraints.maxWidth,
-                      (detection['bottom'] as double) * constraints.maxHeight,
-                    ),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: Colors.lightGreenAccent,
-                          width: 2,
-                        ),
-                      ),
-                      child: Align(
-                        alignment: Alignment.topLeft,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: ColoredBox(
-                            color: Colors.black87,
-                            child: Text(
-                              _label(detection),
-                              style: const TextStyle(color: Colors.white),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+        _photoPreview(detections),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.fullscreen),
+          label: const Text('Zoom photo'),
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) => _ZoomPhotoPage(photo: _photoPreview(detections)),
             ),
           ),
         ),
         const SizedBox(height: 20),
-        Text('Detections (${detections.length})',
-            style: Theme.of(context).textTheme.titleLarge),
+        Text(
+          'Detections (${detections.length})',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
         const SizedBox(height: 8),
         if (detections.isEmpty)
           const Text('No objects met the confidence threshold.'),
@@ -734,9 +1112,89 @@ class _AnalysisResult extends StatelessWidget {
     );
   }
 
+  Widget _photoPreview(List<Map> detections) => AspectRatio(
+    aspectRatio: (result['width'] as int) / (result['height'] as int),
+    child: LayoutBuilder(
+      builder: (context, constraints) => Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.memory(result['image'] as Uint8List, fit: BoxFit.fill),
+          for (final detection in (showBoxes ? detections : const <Map>[]))
+            Positioned.fromRect(
+              rect: Rect.fromLTRB(
+                (detection['left'] as double) * constraints.maxWidth,
+                (detection['top'] as double) * constraints.maxHeight,
+                (detection['right'] as double) * constraints.maxWidth,
+                (detection['bottom'] as double) * constraints.maxHeight,
+              ),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.lightGreenAccent, width: 2),
+                ),
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: ColoredBox(
+                      color: Colors.black87,
+                      child: Text(
+                        _label(detection),
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+
   String _label(Map detection) =>
       '${detection['label']} ${_confidence(detection)}';
 
   String _confidence(Map detection) =>
       '${((detection['score'] as num) * 100).toStringAsFixed(0)}%';
+}
+
+class _ZoomPhotoPage extends StatefulWidget {
+  const _ZoomPhotoPage({required this.photo});
+
+  final Widget photo;
+
+  @override
+  State<_ZoomPhotoPage> createState() => _ZoomPhotoPageState();
+}
+
+class _ZoomPhotoPageState extends State<_ZoomPhotoPage> {
+  final _transform = TransformationController();
+
+  @override
+  void dispose() {
+    _transform.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Photo preview'),
+      actions: [
+        IconButton(
+          tooltip: 'Reset zoom',
+          onPressed: () => _transform.value = Matrix4.identity(),
+          icon: const Icon(Icons.center_focus_strong),
+        ),
+      ],
+    ),
+    body: SafeArea(
+      top: false,
+      child: InteractiveViewer(
+        transformationController: _transform,
+        maxScale: 5,
+        child: Center(child: widget.photo),
+      ),
+    ),
+  );
 }

@@ -3,6 +3,7 @@ package com.example.rescue_vision
 import android.Manifest
 import android.app.Activity
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -50,6 +51,26 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rescue_vision/detector")
             .setMethodCallHandler { call, result ->
                 when {
+                    call.method == "openLiveDetection" -> {
+                        if (pending != null || pendingExport != null) {
+                            result.error("busy", "Another action is already in progress.", null)
+                            return@setMethodCallHandler
+                        }
+                        pending = result
+                        try {
+                            val folder = File(cacheDir, "camera").apply { mkdirs() }
+                            val photo = File.createTempFile("live-", ".jpg", folder)
+                            cameraPhoto = photo
+                            val intent = Intent(this, LiveDetectionActivity::class.java)
+                                .putExtra(LiveDetectionActivity.EXTRA_CAPTURE_PATH, photo.absolutePath)
+                            startActivityForResult(intent, LIVE_FRAME)
+                        } catch (_: Exception) {
+                            cameraPhoto?.delete()
+                            cameraPhoto = null
+                            pending = null
+                            result.error("live_camera", "Could not open live detection.", null)
+                        }
+                    }
                     call.method == "assessmentLocation" -> requestAssessmentLocation(result)
                     call.method == "exportAssessment" -> exportAssessment(call, result)
                     call.method == "assessmentDirectory" -> result.success(noBackupFilesDir.resolve("assessments").path)
@@ -60,15 +81,11 @@ class MainActivity : FlutterActivity() {
                         pending = result
                         try {
                             if (useCamera) {
-                                val folder = File(cacheDir, "camera").apply { mkdirs() }
-                                val photo = File.createTempFile("capture-", ".jpg", folder)
-                                cameraPhoto = photo
-                                val uri = FileProvider.getUriForFile(this, "$packageName.camera", photo)
-                                startActivityForResult(Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
-                                    putExtra(MediaStore.EXTRA_OUTPUT, uri)
-                                    clipData = ClipData.newRawUri("Capture photo", uri)
-                                    addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }, TAKE_PHOTO)
+                                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                                    launchStillCamera()
+                                } else {
+                                    requestPermissions(arrayOf(Manifest.permission.CAMERA), STILL_CAMERA_PERMISSION)
+                                }
                             } else {
                                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                                     addCategory(Intent.CATEGORY_OPENABLE)
@@ -93,11 +110,12 @@ class MainActivity : FlutterActivity() {
             finishExport(resultCode, data?.data)
             return
         }
-        if (requestCode != PICK_PHOTO && requestCode != TAKE_PHOTO && requestCode != BENCHMARK_PHOTO) return
+        if (requestCode != PICK_PHOTO && requestCode != TAKE_PHOTO && requestCode != BENCHMARK_PHOTO && requestCode != LIVE_FRAME) return
         val result = pending ?: return
         val uri = data?.data
-        val photo = if (requestCode == TAKE_PHOTO) cameraPhoto else null
-        if (requestCode == TAKE_PHOTO) cameraPhoto = null
+        val returnsCameraPhoto = requestCode == TAKE_PHOTO || requestCode == LIVE_FRAME
+        val photo = if (returnsCameraPhoto) cameraPhoto else null
+        if (returnsCameraPhoto) cameraPhoto = null
         if (resultCode != Activity.RESULT_OK) {
             photo?.delete()
             pending = null
@@ -115,6 +133,12 @@ class MainActivity : FlutterActivity() {
                             ?: throw FileNotFoundException("The camera did not return a photo.")
                     }
                     analyze(bitmap)
+                } else if (requestCode == LIVE_FRAME) {
+                    val captured = photo?.takeIf { it.length() > 0 }
+                        ?: throw FileNotFoundException("The live frame was not captured.")
+                    val threshold = data?.getDoubleExtra(LiveDetectionActivity.EXTRA_THRESHOLD, 0.35) ?: 0.35
+                    analyze(decodePhoto(FileProvider.getUriForFile(this, "$packageName.camera", captured))) +
+                        ("confidenceThreshold" to threshold.coerceIn(0.35, 1.0))
                 } else if (requestCode == BENCHMARK_PHOTO) {
                     benchmark(uri ?: throw FileNotFoundException("No photo selected."))
                 } else {
@@ -194,7 +218,7 @@ class MainActivity : FlutterActivity() {
         val bitmap = decodePhoto(uri)
         val width = bitmap.width
         val height = bitmap.height
-        val samples = createDetector().use { detector ->
+        val samples = createBaselineDetector(this).use { detector ->
             val image = BitmapImageBuilder(bitmap).build()
             try {
                 repeat(10) { detector.detect(image) }
@@ -220,15 +244,6 @@ class MainActivity : FlutterActivity() {
         )
     }
 
-    private fun createDetector(): ObjectDetector {
-        val options = ObjectDetector.ObjectDetectorOptions.builder()
-            .setBaseOptions(BaseOptions.builder().setModelAssetPath(MODEL).build())
-            .setScoreThreshold(0.35f)
-            .setMaxResults(10)
-            .build()
-        return ObjectDetector.createFromOptions(this, options)
-    }
-
     private fun analyze(bitmap: Bitmap): Map<String, Any> {
         assets.open(MODEL).close()
         val width = bitmap.width
@@ -237,7 +252,7 @@ class MainActivity : FlutterActivity() {
             check(bitmap.compress(Bitmap.CompressFormat.JPEG, 88, stream))
             stream.toByteArray()
         }
-        val detections = createDetector().use { detector ->
+        val detections = createBaselineDetector(this).use { detector ->
             val image = BitmapImageBuilder(bitmap).build()
             try {
                 detector.detect(image).detections().mapNotNull { detection ->
@@ -278,6 +293,18 @@ class MainActivity : FlutterActivity() {
             MediaStore.Images.Media.getBitmap(contentResolver, uri)
         }
 
+    private fun launchStillCamera() {
+        val folder = File(cacheDir, "camera").apply { mkdirs() }
+        val photo = File.createTempFile("capture-", ".jpg", folder)
+        cameraPhoto = photo
+        val uri = FileProvider.getUriForFile(this, "$packageName.camera", photo)
+        startActivityForResult(Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+            putExtra(MediaStore.EXTRA_OUTPUT, uri)
+            clipData = ClipData.newRawUri("Capture photo", uri)
+            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }, TAKE_PHOTO)
+    }
+
     private fun requestAssessmentLocation(result: MethodChannel.Result) {
         if (locationResult != null) {
             result.error("location_busy", "A location request is already in progress.", null)
@@ -298,6 +325,23 @@ class MainActivity : FlutterActivity() {
         requestCode: Int, permissions: Array<out String>, grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == STILL_CAMERA_PERMISSION) {
+            val result = pending ?: return
+            if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                try {
+                    launchStillCamera()
+                } catch (_: Exception) {
+                    cameraPhoto?.delete()
+                    cameraPhoto = null
+                    pending = null
+                    result.error("camera", "Could not open the camera.", null)
+                }
+            } else {
+                pending = null
+                result.error("camera_permission", "Camera access was denied. You can still choose a photo.", null)
+            }
+            return
+        }
         if (requestCode != LOCATION_PERMISSION || locationResult == null) return
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             startGpsFix()
@@ -365,10 +409,22 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val LOCATION_PERMISSION = 414
+        const val STILL_CAMERA_PERMISSION = 415
+        const val LIVE_FRAME = 416
         const val PICK_PHOTO = 410
         const val TAKE_PHOTO = 411
         const val BENCHMARK_PHOTO = 413
         const val EXPORT_ASSESSMENT = 412
-        const val MODEL = "efficientdet_lite0.tflite"
     }
+}
+
+private const val MODEL = "efficientdet_lite0.tflite"
+
+internal fun createBaselineDetector(context: Context): ObjectDetector {
+    val options = ObjectDetector.ObjectDetectorOptions.builder()
+        .setBaseOptions(BaseOptions.builder().setModelAssetPath(MODEL).build())
+        .setScoreThreshold(0.35f)
+        .setMaxResults(10)
+        .build()
+    return ObjectDetector.createFromOptions(context, options)
 }

@@ -31,6 +31,7 @@ The initial setup and build may need an internet connection. Photo inference run
 ## Prototype features
 
 - **Offline photo analysis** accepts camera or gallery photos and runs the bundled EfficientDet-Lite0 detector on the device. Image Analysis shows bounding boxes, labels, and confidence scores. Adjust the minimum confidence, hide boxes to inspect the photo, and zoom in or reset the view.
+- **Live detection** runs EfficientDet-Lite0 on rear-camera frames with CameraX. Open **Detect → Start live camera** to see boxes, labels, and confidence scores. Use **Pause** to inspect a frame or adjust **Minimum confidence**. Tap **Analyze this frame** to run photo analysis on the displayed frame and carry the confidence threshold into Image Analysis. From there, add notes or GPS and save the result to History.
 - **Assessment History** stores photos, detections, notes, and optional GPS coordinates with reported accuracy on the device. Refresh the list, sort by newest or oldest, and reopen or delete saved assessments. Export results as JSON or CSV. Coordinates are included only when **Include GPS in export** is enabled.
 - **Research Lab** runs 10 warm-up passes and 50 timed detector calls on a selected photo. It reports median and 95th-percentile latency and the fastest-to-slowest range. Export individual timings to CSV or copy the summary to the clipboard. The measurement covers the detector call and excludes photo decoding and screen rendering.
 
@@ -58,10 +59,10 @@ The application will separate image capture, preprocessing, inference, local sto
 
 | Area | Core deliverables | High-priority extensions |
 | --- | --- | --- |
-| Image assessment | Flutter app for Android, camera capture and gallery import, labeled bounding boxes and confidence scores, and offline inference using a disaster-specific detector | Live camera detection and bundled, appropriately licensed demonstration images |
+| Image assessment | Flutter app for Android, camera capture and gallery import, labeled bounding boxes and confidence scores, and offline inference using a disaster-specific detector | Bundled, appropriately licensed demonstration images |
 | Assessment records | Permission and inference failure handling, with clear research-use limitations | Local incident history with images, detections and notes, GPS coordinates with accuracy and source when available, and JSON and CSV export |
 | Research tools | Baseline comparison, reproducible training notebook, dataset provenance and licensing, and a research report with GitHub documentation | Research Lab with model information and performance metrics, baseline and custom model selection, adjustable confidence threshold, repeatable device benchmarks, and robustness and threshold analysis |
-| Release | Physical Android device testing, including airplane-mode inference, and an installable APK | Sustained live-camera measurements if live detection is implemented |
+| Release | Physical Android device testing, including airplane-mode inference, and an installable APK | Sustained live-camera performance measurements |
 
 ## Dataset and custom model training
 
@@ -101,7 +102,7 @@ The Android baseline supports offline camera and gallery photo analysis, local a
 
 1. Fine-tune a custom detector on TornadoNet and evaluate it on held-out locations.
 2. Export the selected checkpoint, check prediction parity, and compare on-device latency with the baseline.
-3. Extend the prototype with live camera detection and publish the methodology, measured results, and limitations.
+3. Measure sustained live-camera performance and publish the methodology, measured results, and limitations.
 
 ## Responsible use and limitations
 

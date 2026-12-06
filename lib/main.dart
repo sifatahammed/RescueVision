@@ -262,6 +262,36 @@ class _LiveDetectionPage extends StatelessWidget {
   const _LiveDetectionPage({required this.onHome});
   final VoidCallback onHome;
 
+  Future<void> _openCamera(BuildContext context) async {
+    const channel = MethodChannel('rescue_vision/detector');
+    try {
+      final result = await channel.invokeMapMethod<Object?, Object?>(
+        'openLiveDetection',
+      );
+      if (context.mounted && result != null) {
+        Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => _ImageAnalysisScreen(result: result),
+          ),
+        );
+      }
+    } on PlatformException catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.message ?? 'Could not open live detection.'),
+          ),
+        );
+      }
+    } on MissingPluginException {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Live detection requires Android.')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) => _SectionPage(
     title: 'Live Detection',
@@ -284,7 +314,15 @@ class _LiveDetectionPage extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 16),
-      const Text('Live camera detection is not available yet.'),
+      const Text(
+        'Use the rear camera for offline detection. Frames are analyzed on the device.',
+      ),
+      const SizedBox(height: 16),
+      FilledButton.icon(
+        onPressed: () => _openCamera(context),
+        icon: const Icon(Icons.videocam_outlined),
+        label: const Text('Start live camera'),
+      ),
       const SizedBox(height: 16),
       OutlinedButton.icon(
         onPressed: onHome,

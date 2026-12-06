@@ -76,7 +76,9 @@ void main() {
             .whereType<File>()
             .where((file) => file.path.endsWith('.json'))
             .toList();
-        if (records.isNotEmpty) {
+        await tester.pump();
+        if (records.isNotEmpty &&
+            find.text('Assessment saved').evaluate().isNotEmpty) {
           return jsonDecode(records.single.readAsStringSync());
         }
         await Future<void>.delayed(const Duration(milliseconds: 20));

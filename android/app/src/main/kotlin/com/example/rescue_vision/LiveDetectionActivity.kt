@@ -1,6 +1,7 @@
 package com.example.rescue_vision
 
 import android.Manifest
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -63,9 +64,9 @@ class LiveDetectionActivity : ComponentActivity() {
     private var benchmarkCsv: String? = null
     private lateinit var saveBenchmark: Button
     private var benchmarkStartedAtEpochMs = 0L
-    private val warmupFinishedTask = Runnable {
-        if (benchmarkStart != null) benchmarkStatus.text = "Measuring live detection for 15 seconds…"
-    }
+    private val countdownTask = Runnable { updateBenchmarkCountdown() }
+    private val sessionRuns = mutableListOf<LiveBenchmarkRun>()
+    private lateinit var runHistory: Button
     private val finishBenchmarkTask = Runnable { finishBenchmark() }
 
     private val createBenchmarkDocument = registerForActivityResult(
@@ -142,15 +143,14 @@ class LiveDetectionActivity : ComponentActivity() {
         benchmarkButton = Button(this).apply {
             text = "Run benchmark"
             isEnabled = false
-            setOnClickListener { beginBenchmark() }
+            setOnClickListener { if (benchmarkStart == null) beginBenchmark() else cancelBenchmark() }
         }
         copyBenchmark = Button(this).apply {
             text = "Copy results"
             isEnabled = false
             setOnClickListener {
                 val summary = benchmarkSummary ?: return@setOnClickListener
-                val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("Rescue Vision live benchmark", summary))
+                copyReport(summary)
             }
         }
         saveBenchmark = Button(this).apply {
@@ -172,6 +172,11 @@ class LiveDetectionActivity : ComponentActivity() {
             addView(copyBenchmark, LinearLayout.LayoutParams(0, -2, 1f))
             addView(saveBenchmark, LinearLayout.LayoutParams(0, -2, 1f))
         }
+        runHistory = Button(this).apply {
+            text = "Session runs"
+            isEnabled = false
+            setOnClickListener { showRunHistory() }
+        }
         val done = Button(this).apply {
             text = "Back to Rescue Vision"
             setOnClickListener { finish() }
@@ -189,6 +194,7 @@ class LiveDetectionActivity : ComponentActivity() {
             addView(capture)
             addView(benchmarkStatus)
             addView(benchmarkActions)
+            addView(runHistory)
             addView(done)
             setOnApplyWindowInsetsListener { view, insets ->
                 @Suppress("DEPRECATION")
@@ -277,7 +283,11 @@ class LiveDetectionActivity : ComponentActivity() {
         val busy = savingFrame || benchmarkStart != null
         capture.isEnabled = hasFrame && !busy
         pause.isEnabled = hasFrame && !busy
-        benchmarkButton.isEnabled = hasFrame && !busy && !paused
+        val measuring = benchmarkStart != null
+        val action = if (measuring) "Cancel benchmark" else "Run benchmark"
+        if (benchmarkButton.text != action) benchmarkButton.text = action
+        benchmarkButton.isEnabled = measuring || (hasFrame && !busy && !paused)
+        runHistory.isEnabled = sessionRuns.isNotEmpty() && !busy
         copyBenchmark.isEnabled = benchmarkSummary != null && !busy
         saveBenchmark.isEnabled = benchmarkCsv != null && !busy
     }
@@ -285,13 +295,10 @@ class LiveDetectionActivity : ComponentActivity() {
     private fun beginBenchmark() {
         if (paused || savingFrame || benchmarkStart != null) return
         benchmarkSamples.clear()
-        benchmarkSummary = null
-        benchmarkCsv = null
         benchmarkStart = SystemClock.elapsedRealtime() + BENCHMARK_WARMUP_MS
         benchmarkStartedAtEpochMs = System.currentTimeMillis() + BENCHMARK_WARMUP_MS
-        benchmarkStatus.text = "Warming up the detector for 3 seconds…"
         updateControls()
-        benchmarkHandler.postDelayed(warmupFinishedTask, BENCHMARK_WARMUP_MS)
+        updateBenchmarkCountdown()
         benchmarkHandler.postDelayed(finishBenchmarkTask, BENCHMARK_WARMUP_MS + BENCHMARK_DURATION_MS)
     }
 
@@ -304,6 +311,7 @@ class LiveDetectionActivity : ComponentActivity() {
 
     private fun finishBenchmark() {
         if (benchmarkStart == null) return
+        benchmarkHandler.removeCallbacks(countdownTask)
         benchmarkStart = null
         val readings = benchmarkSamples.map { it.second }.sorted()
         if (readings.isEmpty()) {
@@ -320,7 +328,8 @@ class LiveDetectionActivity : ComponentActivity() {
             Locale.US, "%.1f analyzed FPS · %d frames\nDetector: median %.1f ms · p95 %.1f ms",
             fps, count, median, p95,
         )
-        benchmarkStatus.text = display
+        sessionRuns.add(LiveBenchmarkRun(fps, count, median, p95))
+        benchmarkStatus.text = "Run ${sessionRuns.size} · $display"
         val frame = preview.currentFrame
         benchmarkSummary = "Rescue Vision live benchmark · EfficientDet-Lite0 (CPU)\n" +
             "${Build.MODEL} · Android ${Build.VERSION.RELEASE}\n" +
@@ -345,12 +354,60 @@ class LiveDetectionActivity : ComponentActivity() {
 
     private fun cancelBenchmark() {
         if (benchmarkStart == null) return
-        benchmarkHandler.removeCallbacks(warmupFinishedTask)
+        benchmarkHandler.removeCallbacks(countdownTask)
         benchmarkHandler.removeCallbacks(finishBenchmarkTask)
         benchmarkStart = null
         benchmarkSamples.clear()
         benchmarkStatus.text = "Benchmark cancelled. Run it again with the camera active."
         updateControls()
+    }
+
+    private fun updateBenchmarkCountdown() {
+        val start = benchmarkStart ?: return
+        val now = SystemClock.elapsedRealtime()
+        val remaining = if (now < start) start - now else start + BENCHMARK_DURATION_MS - now
+        val seconds = (remaining.coerceAtLeast(0) + 999) / 1000
+        benchmarkStatus.text = if (now < start) "Warming up · ${seconds}s"
+            else "Measuring · ${seconds}s · ${benchmarkSamples.size} frames"
+        if (remaining > 0) benchmarkHandler.postDelayed(countdownTask, 250)
+    }
+
+    private fun showRunHistory() {
+        if (sessionRuns.isEmpty()) return
+        val report = buildString {
+            appendLine("EfficientDet-Lite0 (CPU)")
+            appendLine("${Build.MODEL} · Android ${Build.VERSION.RELEASE}")
+            appendLine("3-second warm-up · 15-second measurement · 5 FPS cap")
+            appendLine()
+            sessionRuns.forEachIndexed { index, run ->
+                appendLine(String.format(
+                    Locale.US,
+                    "Run %d: %.1f FPS · %d frames · median %.1f ms · p95 %.1f ms",
+                    index + 1, run.fps, run.frames, run.median, run.p95,
+                ))
+            }
+            if (sessionRuns.size > 1) {
+                appendLine()
+                appendLine(String.format(
+                    Locale.US,
+                    "Across runs: %.1f–%.1f FPS · run medians %.1f–%.1f ms",
+                    sessionRuns.minOf { it.fps }, sessionRuns.maxOf { it.fps },
+                    sessionRuns.minOf { it.median }, sessionRuns.maxOf { it.median },
+                ))
+            }
+        }.trimEnd()
+        AlertDialog.Builder(this)
+            .setTitle("Live benchmark session")
+            .setMessage(report)
+            .setPositiveButton("Copy session") { _, _ -> copyReport(report) }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun copyReport(report: String) {
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Rescue Vision live benchmark", report))
+        Toast.makeText(this, "Benchmark results copied.", Toast.LENGTH_SHORT).show()
     }
 
     private fun showStatus() {
@@ -413,7 +470,7 @@ class LiveDetectionActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        benchmarkHandler.removeCallbacks(warmupFinishedTask)
+        benchmarkHandler.removeCallbacks(countdownTask)
         benchmarkHandler.removeCallbacks(finishBenchmarkTask)
         stopped = true
         analysisUseCase?.let { useCase ->
@@ -432,6 +489,8 @@ class LiveDetectionActivity : ComponentActivity() {
         const val EXTRA_THRESHOLD = "liveThreshold"
     }
 }
+
+private data class LiveBenchmarkRun(val fps: Double, val frames: Int, val median: Double, val p95: Double)
 
 private data class LiveBox(val bounds: RectF, val label: String, val confidence: Float)
 

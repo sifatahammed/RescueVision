@@ -720,8 +720,155 @@ class _ResearchLabPageState extends State<_ResearchLabPage> {
       const Text(
         'Timing covers the detector call. Photo decoding and screen rendering are excluded.',
       ),
+      const SizedBox(height: 24),
+      const _PhotoDiagnostics(),
     ],
   );
+}
+
+class _PhotoDiagnostics extends StatefulWidget {
+  const _PhotoDiagnostics();
+
+  @override
+  State<_PhotoDiagnostics> createState() => _PhotoDiagnosticsState();
+}
+
+class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
+  static const _channel = MethodChannel('rescue_vision/detector');
+  Map<Object?, Object?>? _result;
+  bool _busy = false;
+  String? _message;
+
+  Future<void> _run() async {
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      final result = await _channel.invokeMapMethod<Object?, Object?>(
+        'diagnosticPhoto',
+      );
+      if (mounted && result != null) setState(() => _result = result);
+    } on PlatformException catch (error) {
+      if (mounted) {
+        setState(() => _message = error.message ?? 'Diagnostics failed.');
+      }
+    } on MissingPluginException {
+      if (mounted) {
+        setState(() => _message = 'Photo diagnostics require Android.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _export(Map<Object?, Object?> result) async {
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    final thresholds = (result['thresholds'] as List).cast<int>();
+    final conditions = (result['rows'] as List).cast<Map>();
+    try {
+      final content = _encodeCsv([
+        [
+          'model',
+          'width',
+          'height',
+          'condition',
+          'minimum_confidence_percent',
+          'detection_count',
+          'max_detector_results',
+        ],
+        for (final row in conditions)
+          for (final (index, threshold) in thresholds.indexed)
+            [
+              'EfficientDet-Lite0',
+              result['width'],
+              result['height'],
+              row['condition'],
+              threshold,
+              (row['counts'] as List)[index],
+              10,
+            ],
+      ]);
+      final saved = await _channel.invokeMethod<bool>('exportAssessment', {
+        'name':
+            'rescue-vision-diagnostics-${DateTime.now().microsecondsSinceEpoch}.csv',
+        'mime': 'text/csv',
+        'content': content,
+      });
+      if (mounted && saved == true) {
+        setState(() => _message = 'Diagnostics CSV saved.');
+      }
+    } on PlatformException catch (error) {
+      if (mounted) {
+        setState(
+          () => _message = error.message ?? 'Could not save diagnostics CSV.',
+        );
+      }
+    } on MissingPluginException {
+      if (mounted) setState(() => _message = 'CSV export requires Android.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final result = _result;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Photo diagnostics',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Compare the original photo with simulated low light, blur, and haze. Counts use a maximum of 10 detections per image.',
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: _busy ? null : _run,
+          icon: const Icon(Icons.analytics_outlined),
+          label: const Text('Choose photo for diagnostics'),
+        ),
+        if (_busy) const LinearProgressIndicator(),
+        if (_message case final message?) Text(message),
+        if (result != null) ...[
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: DataTable(
+              columns: [
+                const DataColumn(label: Text('Condition')),
+                for (final threshold in result['thresholds'] as List)
+                  DataColumn(label: Text('$threshold%'), numeric: true),
+              ],
+              rows: [
+                for (final row in (result['rows'] as List).cast<Map>())
+                  DataRow(
+                    cells: [
+                      DataCell(Text(row['condition'] as String)),
+                      for (final count in row['counts'] as List)
+                        DataCell(Text('$count')),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          const Text(
+            'These are detection counts. Accuracy requires ground-truth annotations.',
+          ),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : () => _export(result),
+            icon: const Icon(Icons.download_outlined),
+            label: const Text('Save diagnostics CSV'),
+          ),
+        ],
+      ],
+    );
+  }
 }
 
 class _ImageAnalysisScreen extends StatefulWidget {

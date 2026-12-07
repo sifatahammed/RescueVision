@@ -74,7 +74,7 @@ class MainActivity : FlutterActivity() {
                     call.method == "assessmentLocation" -> requestAssessmentLocation(result)
                     call.method == "exportAssessment" -> exportAssessment(call, result)
                     call.method == "assessmentDirectory" -> result.success(noBackupFilesDir.resolve("assessments").path)
-                    call.method !in setOf("pickAndAnalyze", "captureAndAnalyze", "benchmarkPhoto") -> result.notImplemented()
+                    call.method !in setOf("pickAndAnalyze", "captureAndAnalyze", "benchmarkPhoto", "diagnosticPhoto") -> result.notImplemented()
                     pending != null || pendingExport != null -> result.error("busy", "Another action is already in progress.", null)
                     else -> {
                         val useCamera = call.method == "captureAndAnalyze"
@@ -90,7 +90,11 @@ class MainActivity : FlutterActivity() {
                                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                                     addCategory(Intent.CATEGORY_OPENABLE)
                                     type = "image/*"
-                                }, if (call.method == "benchmarkPhoto") BENCHMARK_PHOTO else PICK_PHOTO)
+                                }, when (call.method) {
+                                    "benchmarkPhoto" -> BENCHMARK_PHOTO
+                                    "diagnosticPhoto" -> DIAGNOSTIC_PHOTO
+                                    else -> PICK_PHOTO
+                                })
                             }
                         } catch (_: Exception) {
                             cameraPhoto?.delete()
@@ -110,7 +114,7 @@ class MainActivity : FlutterActivity() {
             finishExport(resultCode, data?.data)
             return
         }
-        if (requestCode != PICK_PHOTO && requestCode != TAKE_PHOTO && requestCode != BENCHMARK_PHOTO && requestCode != LIVE_FRAME) return
+        if (requestCode != PICK_PHOTO && requestCode != TAKE_PHOTO && requestCode != BENCHMARK_PHOTO && requestCode != LIVE_FRAME && requestCode != DIAGNOSTIC_PHOTO) return
         val result = pending ?: return
         val uri = data?.data
         val returnsCameraPhoto = requestCode == TAKE_PHOTO || requestCode == LIVE_FRAME
@@ -139,6 +143,13 @@ class MainActivity : FlutterActivity() {
                     val threshold = data?.getDoubleExtra(LiveDetectionActivity.EXTRA_THRESHOLD, 0.35) ?: 0.35
                     analyze(decodePhoto(FileProvider.getUriForFile(this, "$packageName.camera", captured))) +
                         ("confidenceThreshold" to threshold.coerceIn(0.35, 1.0))
+                } else if (requestCode == DIAGNOSTIC_PHOTO) {
+                    val bitmap = decodePhoto(uri ?: throw FileNotFoundException("No photo selected."))
+                    try {
+                        runPhotoDiagnostics(this, bitmap)
+                    } finally {
+                        bitmap.recycle()
+                    }
                 } else if (requestCode == BENCHMARK_PHOTO) {
                     benchmark(uri ?: throw FileNotFoundException("No photo selected."))
                 } else {
@@ -155,6 +166,7 @@ class MainActivity : FlutterActivity() {
                         Log.w("RescueVision", "Photo analysis failed", error)
                         val message = if (error is FileNotFoundException)
                             "The offline model or selected photo is unavailable."
+                        else if (requestCode == DIAGNOSTIC_PHOTO) "Could not complete the photo diagnostics."
                         else if (requestCode == BENCHMARK_PHOTO) "Could not complete the device benchmark."
                         else "Could not analyze this photo on the device."
                         result.error("analysis", message, null)
@@ -414,6 +426,7 @@ class MainActivity : FlutterActivity() {
         const val PICK_PHOTO = 410
         const val TAKE_PHOTO = 411
         const val BENCHMARK_PHOTO = 413
+        const val DIAGNOSTIC_PHOTO = 417
         const val EXPORT_ASSESSMENT = 412
     }
 }

@@ -22,6 +22,7 @@ import android.util.Log
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
@@ -35,6 +36,8 @@ import androidx.core.content.ContextCompat
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.vision.objectdetector.ObjectDetector
 import java.io.File
+import java.text.DateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.ceil
@@ -62,6 +65,7 @@ class LiveDetectionActivity : ComponentActivity() {
     private var benchmarkStart: Long? = null
     private var benchmarkSummary: String? = null
     private var benchmarkCsv: String? = null
+    private var pendingBenchmarkExport: String? = null
     private lateinit var saveBenchmark: Button
     private var benchmarkStartedAtEpochMs = 0L
     private val countdownTask = Runnable { updateBenchmarkCountdown() }
@@ -72,7 +76,8 @@ class LiveDetectionActivity : ComponentActivity() {
     private val createBenchmarkDocument = registerForActivityResult(
         ActivityResultContracts.CreateDocument("text/csv"),
     ) { uri ->
-        val content = benchmarkCsv
+        val content = pendingBenchmarkExport
+        pendingBenchmarkExport = null
         if (uri != null && content != null) {
             worker.execute {
                 val saved = runCatching {
@@ -157,13 +162,7 @@ class LiveDetectionActivity : ComponentActivity() {
             text = "Save CSV"
             isEnabled = false
             setOnClickListener {
-                if (benchmarkCsv != null) {
-                    try {
-                        createBenchmarkDocument.launch("rescue-vision-live-${System.currentTimeMillis()}.csv")
-                    } catch (_: Exception) {
-                        Toast.makeText(this@LiveDetectionActivity, "Could not open the save dialog.", Toast.LENGTH_SHORT).show()
-                    }
-                }
+                benchmarkCsv?.let { saveBenchmarkReport(it, "rescue-vision-live") }
             }
         }
         val benchmarkActions = LinearLayout(this).apply {
@@ -328,9 +327,9 @@ class LiveDetectionActivity : ComponentActivity() {
             Locale.US, "%.1f analyzed FPS · %d frames\nDetector: median %.1f ms · p95 %.1f ms",
             fps, count, median, p95,
         )
-        sessionRuns.add(LiveBenchmarkRun(fps, count, median, p95))
-        benchmarkStatus.text = "Run ${sessionRuns.size} · $display"
         val frame = preview.currentFrame
+        sessionRuns.add(LiveBenchmarkRun(benchmarkStartedAtEpochMs, frame?.width, frame?.height, fps, count, median, p95))
+        benchmarkStatus.text = "Run ${sessionRuns.size} · $display"
         benchmarkSummary = "Rescue Vision live benchmark · EfficientDet-Lite0 (CPU)\n" +
             "${Build.MODEL} · Android ${Build.VERSION.RELEASE}\n" +
             "3-second warm-up · 15-second run · live processing capped at 5 FPS\n" +
@@ -385,22 +384,90 @@ class LiveDetectionActivity : ComponentActivity() {
                     "Run %d: %.1f FPS · %d frames · median %.1f ms · p95 %.1f ms",
                     index + 1, run.fps, run.frames, run.median, run.p95,
                 ))
+                val time = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM)
+                    .format(Date(run.startEpochMs))
+                val size = if (run.width != null && run.height != null) " · ${run.width} × ${run.height} px" else ""
+                appendLine("  $time$size")
             }
             if (sessionRuns.size > 1) {
                 appendLine()
                 appendLine(String.format(
                     Locale.US,
-                    "Across runs: %.1f–%.1f FPS · run medians %.1f–%.1f ms",
+                    "Across runs: %.1f–%.1f FPS · run medians %.1f–%.1f ms · run p95s %.1f–%.1f ms",
                     sessionRuns.minOf { it.fps }, sessionRuns.maxOf { it.fps },
                     sessionRuns.minOf { it.median }, sessionRuns.maxOf { it.median },
+                    sessionRuns.minOf { it.p95 }, sessionRuns.maxOf { it.p95 },
                 ))
             }
         }.trimEnd()
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("Live benchmark session")
-            .setMessage(report)
             .setPositiveButton("Copy session") { _, _ -> copyReport(report) }
+            .setNeutralButton("Save CSV") { _, _ ->
+                saveBenchmarkReport(sessionCsv(), "rescue-vision-live-session")
+            }
             .setNegativeButton("Close", null)
+            .create()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val inset = (24 * resources.displayMetrics.density).toInt()
+            setPadding(inset, inset / 2, inset, 0)
+            addView(TextView(this@LiveDetectionActivity).apply {
+                text = report
+                setTextIsSelectable(true)
+            })
+            addView(Button(this@LiveDetectionActivity).apply {
+                text = "Clear session"
+                setOnClickListener {
+                    dialog.dismiss()
+                    confirmClearSession()
+                }
+            })
+        }
+        dialog.setView(ScrollView(this).apply { addView(panel) })
+        dialog.show()
+    }
+
+    private fun saveBenchmarkReport(content: String, prefix: String) {
+        if (pendingBenchmarkExport != null) return
+        pendingBenchmarkExport = content
+        try {
+            createBenchmarkDocument.launch("$prefix-${System.currentTimeMillis()}.csv")
+        } catch (_: Exception) {
+            pendingBenchmarkExport = null
+            Toast.makeText(this, "Could not open the save dialog.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun csvRow(values: List<Any?>): String = values.joinToString(",") { value ->
+        val escaped = value?.toString().orEmpty().replace("\"", "\"\"")
+        "\"$escaped\""
+    }
+
+    private fun sessionCsv(): String = buildString {
+        appendLine("run,measurement_start_epoch_ms,model,delegate,device,android,width,height,warmup_ms,duration_ms,fps_cap,frames,analyzed_fps,median_detector_ms,p95_detector_ms")
+        sessionRuns.forEachIndexed { index, run ->
+            appendLine(csvRow(listOf(
+                index + 1, run.startEpochMs, "EfficientDet-Lite0", "CPU",
+                Build.MODEL, Build.VERSION.RELEASE, run.width, run.height,
+                BENCHMARK_WARMUP_MS, BENCHMARK_DURATION_MS, 5,
+                run.frames, run.fps, run.median, run.p95,
+            )))
+        }
+    }
+
+    private fun confirmClearSession() {
+        AlertDialog.Builder(this)
+            .setTitle("Clear session runs?")
+            .setMessage("Removes the runs from this screen. Previously exported files are kept.")
+            .setPositiveButton("Clear") { _, _ ->
+                sessionRuns.clear()
+                benchmarkSummary = null
+                benchmarkCsv = null
+                benchmarkStatus.text = "Live benchmark · 15 seconds"
+                updateControls()
+            }
+            .setNegativeButton("Cancel", null)
             .show()
     }
 
@@ -490,7 +557,15 @@ class LiveDetectionActivity : ComponentActivity() {
     }
 }
 
-private data class LiveBenchmarkRun(val fps: Double, val frames: Int, val median: Double, val p95: Double)
+private data class LiveBenchmarkRun(
+    val startEpochMs: Long,
+    val width: Int?,
+    val height: Int?,
+    val fps: Double,
+    val frames: Int,
+    val median: Double,
+    val p95: Double,
+)
 
 private data class LiveBox(val bounds: RectF, val label: String, val confidence: Float)
 

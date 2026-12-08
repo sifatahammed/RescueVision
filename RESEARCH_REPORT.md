@@ -8,7 +8,7 @@
 
 ## Scope
 
-This pilot records live inference performance and person detection behavior on three evaluation images. The baseline detects general-purpose classes. Custom disaster-specific training and evaluation are outside the results reported here. See the [research plan](RESEARCH_PLAN.md) for the full experimental protocol.
+This report records live inference performance, a three-image person detection pilot, and a six-image disaster-scene follow-up. The baseline detects general-purpose classes. Custom disaster-specific training and evaluation are outside the results reported here. See the [research plan](RESEARCH_PLAN.md) for the full experimental protocol.
 
 ## Experiment 2 — Android inference efficiency
 
@@ -48,6 +48,52 @@ A retained prediction was matched when its intersection over union (IoU) with th
 
 All retained person predictions matched at every threshold. Observed precision was 100%, with zero false positives. At 80%, the original illustration and its strong low-light variant fell below the threshold. At 95%, only the portrait was detected. IoU ranged from **0.855 to 0.998** across the 21 paired cases at the 35% floor. The cases share three source images and are dependent. Confidence changes under simulation describe model behavior on these images.
 
+## Six-image disaster-scene follow-up
+
+This follow-up used six ground-level scenes from the Haiti and Aegean Sea earthquakes, Hurricane Harvey, and the Joplin tornado. Approximate manual boxes marked 17 visible people in four photos. Two photos contained no visible people. The original reference boxes were fixed before scoring and reused for all six simulated variants. The six exports used EfficientDet-Lite0 on the CPH2059 running Android 11, with a 35% detector floor and a cap of 10 returned detections per image.
+
+Only `person` predictions entered scoring. Predictions were processed in descending confidence order and matched one-to-one to reference boxes at IoU ≥ 0.50. Unmatched predictions counted as false positives unless their center fell in a premarked ambiguous region. No predictions qualified for this exclusion. Unmatched reference boxes counted as missed people.
+
+### Original photos
+
+| Confidence threshold | Correct detections | False positives | Missed people | Precision | Recall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 35% | 7 | 2 | 10 | 77.8% | 41.2% |
+| 50% | 3 | 1 | 14 | 75.0% | 17.6% |
+| 65% | 1 | 0 | 16 | 100% | 5.9% |
+| 80% | 0 | 0 | 17 | — | 0% |
+| 95% | 0 | 0 | 17 | — | 0% |
+
+At 35%, the baseline missed 5 of 8 annotated people in the original night rescue scene and 3 of 6 in the original flood scene. One of the two original-photo false positives occurred on a photo with no visible people.
+
+### Environmental robustness at 35% confidence
+
+| Condition | Correct detections | False positives | Missed people |
+| --- | ---: | ---: | ---: |
+| Original | 7 | 2 | 10 |
+| Mild low light | 6 | 2 | 11 |
+| Strong low light | 6 | 3 | 11 |
+| Mild blur | 6 | 2 | 11 |
+| Strong blur | 7 | 0 | 10 |
+| Mild haze | 7 | 2 | 10 |
+| Strong haze | 6 | 1 | 11 |
+
+The simulations shifted false positives and matched detections in this sample. The strong-blur result is an observation from these six photos. It does not establish that blur improves detection.
+
+### Threshold sensitivity across paired conditions
+
+The original and six variants yield 42 image-condition pairs and 119 reference instances. Those instances are repeated observations of 17 annotated people across six source photos.
+
+| Confidence threshold | Correct detections | False positives | Missed people | Precision | Recall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 35% | 45 | 12 | 74 | 78.9% | 37.8% |
+| 50% | 22 | 3 | 97 | 88.0% | 18.5% |
+| 65% | 4 | 0 | 115 | 100% | 3.4% |
+| 80% | 0 | 0 | 119 | — | 0% |
+| 95% | 0 | 0 | 119 | — | 0% |
+
+The two no-person photos and their variants produced six false alarms at 35% and none at 50% or higher. Higher thresholds removed false alarms and sharply reduced recall. Precision is undefined when no predictions are retained. These results are descriptive. Use a larger labeled set before selecting a default confidence threshold.
+
 ## Follow-up evaluation
 
 1. Assemble ground-level disaster images with recorded origins and permissions. Include scenes with multiple people, partially occluded or distant people, and scenes without people. Keep personal images and restricted material outside the public repository.
@@ -56,4 +102,4 @@ All retained person predictions matched at every threshold. Observed precision w
 4. For each threshold, match score-ranked boxes one-to-one at IoU ≥ 0.50. Count duplicate and unmatched predictions as false positives. Count unmatched references as misses. Report per-condition precision, recall, false positives, and misses with the number of independent source images. Use labeled negative images to check false alarms.
 5. Report the official detector floor and cap with the metrics. Record the app revision, phone model, and benchmark settings. Repeat live runs across representative scenes and record the conditions. After custom training and mobile export, compare the custom and baseline latency on the same device and report custom damage-detection accuracy on its held-out split.
 
-No representative disaster-scene predictions are included in this pilot. The original images and raw prediction exports are kept separately from this report.
+The original images, manual annotations, and raw prediction exports are kept separately from this report.

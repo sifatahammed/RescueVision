@@ -92,7 +92,7 @@ The Android app currently runs EfficientDet-Lite0. The custom `best.pt` checkpoi
 
 ## Pilot results
 
-See the [Android baseline pilot report](RESEARCH_REPORT.md) for three live-camera benchmark runs and the person-detection results across the seven photo conditions and five confidence thresholds.
+The [Android baseline pilot report](RESEARCH_REPORT.md) documents three live-camera benchmark runs and a three-image person-detection pilot. The [six-image disaster-scene follow-up](RESEARCH_REPORT.md#six-image-disaster-scene-follow-up) reports person precision, recall, and false alarms on the original photos and their simulated variants. On the six originals, the baseline matched 7 of 17 annotated people at 35% confidence.
 
 ## Planned experiments
 

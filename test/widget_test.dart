@@ -125,4 +125,87 @@ void main() {
     expect(find.text('20.0 ms'), findsOneWidget);
     expect(find.text('13.0–30.0 ms'), findsOneWidget);
   });
+
+  testWidgets('Diagnostics shows count deltas and exports 35 data rows', (
+    tester,
+  ) async {
+    const channel = MethodChannel('rescue_vision/detector');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    const conditions = [
+      'Original',
+      'Low light · mild',
+      'Low light · strong',
+      'Blur · mild',
+      'Blur · strong',
+      'Haze · mild',
+      'Haze · strong',
+    ];
+    String? exported;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'diagnosticPhoto':
+          return {
+            'device': 'Test device',
+            'android': '16',
+            'width': 640,
+            'height': 480,
+            'pixelSha256': 'sample-image',
+            'thresholds': [35, 50, 65, 80, 95],
+            'rows': [
+              for (final (index, condition) in conditions.indexed)
+                {
+                  'condition': condition,
+                  'settings': 'Test setting',
+                  'detectorMs': 20.0,
+                  'metrics': [
+                    for (var threshold = 0; threshold < 5; threshold++)
+                      {
+                        'count': 8 - index,
+                        'meanScore': 0.95,
+                        'labels': {'person': 8 - index},
+                      },
+                  ],
+                },
+            ],
+          };
+        case 'exportAssessment':
+          exported = (call.arguments as Map)['content'] as String;
+          return true;
+        default:
+          throw MissingPluginException(call.method);
+      }
+    });
+
+    await tester.pumpWidget(const RescueVisionApp());
+    await tester.tap(find.text('Lab'));
+    await tester.pumpAndSettle();
+
+    Future<void> tapVisible(String label) async {
+      final target = find.text(label);
+      await tester.scrollUntilVisible(
+        target,
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tapVisible('Choose photo for diagnostics');
+    await tapVisible('Show change from original');
+    expect(find.text('Haze · strong'), findsOneWidget);
+    expect(find.text('-6'), findsWidgets);
+    await tapVisible('Save diagnostics CSV');
+
+    final lines = const LineSplitter().convert(exported!);
+    expect(lines, hasLength(36));
+    expect(lines.first, contains('count_delta_from_original'));
+    expect(lines.last, contains('"Haze · strong"'));
+    expect(lines.last, contains('"95","2","-6"'));
+    expect(find.text('Diagnostics CSV saved.'), findsOneWidget);
+  });
 }

@@ -8,53 +8,112 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Rect
+import android.os.Build
 import com.google.mediapipe.framework.image.BitmapImageBuilder
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+
+private enum class Effect { ORIGINAL, LOW_LIGHT, BLUR, HAZE }
+
+private data class Condition(
+    val name: String,
+    val effect: Effect,
+    val amount: Float,
+    val settings: String,
+)
+
+private val diagnosticConditions = listOf(
+    Condition("Original", Effect.ORIGINAL, 0f, "Unchanged"),
+    Condition("Low light · mild", Effect.LOW_LIGHT, 0.70f, "RGB multiplier 0.70"),
+    Condition("Low light · strong", Effect.LOW_LIGHT, 0.45f, "RGB multiplier 0.45"),
+    Condition("Blur · mild", Effect.BLUR, 2f, "Downsample by 2, then upscale"),
+    Condition("Blur · strong", Effect.BLUR, 4f, "Downsample by 4, then upscale"),
+    Condition("Haze · mild", Effect.HAZE, 51f, "RGB 220/225/230 overlay, alpha 51/255"),
+    Condition("Haze · strong", Effect.HAZE, 102f, "RGB 220/225/230 overlay, alpha 102/255"),
+)
 
 internal fun runPhotoDiagnostics(context: Context, source: Bitmap): Map<String, Any> {
     val thresholds = listOf(35, 50, 65, 80, 95)
-    val conditions = listOf("Original", "Low light", "Blur", "Haze")
     val rows = createBaselineDetector(context).use { detector ->
-        conditions.map { condition ->
-            val frame = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(frame)
-            val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-            when (condition) {
-                "Low light" -> {
-                    paint.colorFilter = ColorMatrixColorFilter(
-                        ColorMatrix().apply { setScale(0.45f, 0.45f, 0.45f, 1f) },
-                    )
-                    canvas.drawBitmap(source, 0f, 0f, paint)
-                }
-                "Blur" -> {
-                    val reduced = Bitmap.createScaledBitmap(
-                        source, (source.width / 4).coerceAtLeast(1),
-                        (source.height / 4).coerceAtLeast(1), true,
-                    )
-                    canvas.drawBitmap(reduced, null, Rect(0, 0, source.width, source.height), paint)
-                    if (reduced !== source) reduced.recycle()
-                }
-                "Haze" -> {
-                    canvas.drawBitmap(source, 0f, 0f, paint)
-                    canvas.drawColor(Color.argb(102, 220, 225, 230))
-                }
-                else -> canvas.drawBitmap(source, 0f, 0f, paint)
-            }
-            val image = BitmapImageBuilder(frame).build()
-            val scores = try {
-                detector.detect(image).detections().mapNotNull { it.categories().firstOrNull()?.score() }
+        diagnosticConditions.map { condition ->
+            val image = BitmapImageBuilder(renderCondition(source, condition)).build()
+            val start = System.nanoTime()
+            val (result, detectorMs) = try {
+                val detection = detector.detect(image)
+                detection to ((System.nanoTime() - start) / 1_000_000.0)
             } finally {
                 image.close()
             }
+            val categories = result.detections().mapNotNull { it.categories().firstOrNull() }
+            val metrics = thresholds.map { threshold ->
+                val passing = categories.filter { it.score() + 0.0000001f >= threshold / 100f }
+                mapOf(
+                    "count" to passing.size,
+                    "meanScore" to if (passing.isEmpty()) null else passing.map { it.score() }.average(),
+                    "labels" to passing.groupingBy { it.categoryName().ifBlank { "Object" } }
+                        .eachCount().toSortedMap(),
+                )
+            }
             mapOf(
-                "condition" to condition,
-                "counts" to thresholds.map { threshold ->
-                    scores.count { it + 0.0000001f >= threshold / 100f }
-                },
+                "condition" to condition.name,
+                "settings" to condition.settings,
+                "detectorMs" to detectorMs,
+                "metrics" to metrics,
             )
         }
     }
     return mapOf(
-        "width" to source.width, "height" to source.height,
-        "thresholds" to thresholds, "rows" to rows,
+        "width" to source.width,
+        "height" to source.height,
+        "pixelSha256" to pixelFingerprint(source),
+        "device" to Build.MODEL,
+        "android" to Build.VERSION.RELEASE,
+        "thresholds" to thresholds,
+        "rows" to rows,
     )
+}
+
+private fun renderCondition(source: Bitmap, condition: Condition): Bitmap {
+    val frame = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(frame)
+    val bounds = Rect(0, 0, source.width, source.height)
+    val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+    when (condition.effect) {
+        Effect.LOW_LIGHT -> {
+            val amount = condition.amount
+            paint.colorFilter = ColorMatrixColorFilter(
+                ColorMatrix().apply { setScale(amount, amount, amount, 1f) },
+            )
+            canvas.drawBitmap(source, null, bounds, paint)
+        }
+        Effect.BLUR -> {
+            val factor = condition.amount.toInt()
+            val reduced = Bitmap.createScaledBitmap(
+                source, (source.width / factor).coerceAtLeast(1),
+                (source.height / factor).coerceAtLeast(1), true,
+            )
+            canvas.drawBitmap(reduced, null, bounds, paint)
+            if (reduced !== source) reduced.recycle()
+        }
+        Effect.HAZE -> {
+            canvas.drawBitmap(source, null, bounds, paint)
+            canvas.drawColor(Color.argb(condition.amount.toInt(), 220, 225, 230))
+        }
+        Effect.ORIGINAL -> canvas.drawBitmap(source, null, bounds, paint)
+    }
+    return frame
+}
+
+private fun pixelFingerprint(bitmap: Bitmap): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    digest.update(ByteBuffer.allocate(8).putInt(bitmap.width).putInt(bitmap.height).array())
+    val pixels = IntArray(bitmap.width)
+    val row = ByteBuffer.allocate(bitmap.width * 4)
+    for (y in 0 until bitmap.height) {
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, y, bitmap.width, 1)
+        row.clear()
+        pixels.forEach { row.putInt(it) }
+        digest.update(row.array())
+    }
+    return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
 }

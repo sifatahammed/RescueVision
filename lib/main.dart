@@ -737,6 +737,7 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
   static const _channel = MethodChannel('rescue_vision/detector');
   Map<Object?, Object?>? _result;
   bool _busy = false;
+  bool _showDelta = false;
   String? _message;
 
   Future<void> _run() async {
@@ -762,33 +763,65 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
     }
   }
 
+  Map _metric(Map row, int index) => (row['metrics'] as List)[index] as Map;
+
+  String _labels(Map metric) {
+    final labels = metric['labels'] as Map;
+    if (labels.isEmpty) return 'None';
+    return labels.entries
+        .map((entry) => '${entry.key}: ${entry.value}')
+        .join(', ');
+  }
+
+  String _difference(int value) => value > 0 ? '+$value' : '$value';
+
   Future<void> _export(Map<Object?, Object?> result) async {
     setState(() {
       _busy = true;
       _message = null;
     });
-    final thresholds = (result['thresholds'] as List).cast<int>();
-    final conditions = (result['rows'] as List).cast<Map>();
     try {
+      final thresholds = (result['thresholds'] as List).cast<int>();
+      final conditions = (result['rows'] as List).cast<Map>();
+      final original = conditions.first;
       final content = _encodeCsv([
         [
           'model',
+          'device',
+          'android',
           'width',
           'height',
+          'decoded_pixel_sha256',
           'condition',
+          'condition_settings',
           'minimum_confidence_percent',
           'detection_count',
+          'count_delta_from_original',
+          'mean_detection_confidence',
+          'label_counts_json',
+          'condition_detector_ms',
           'max_detector_results',
         ],
         for (final row in conditions)
           for (final (index, threshold) in thresholds.indexed)
             [
               'EfficientDet-Lite0',
+              result['device'],
+              result['android'],
               result['width'],
               result['height'],
+              result['pixelSha256'],
               row['condition'],
+              row['settings'],
               threshold,
-              (row['counts'] as List)[index],
+              _metric(row, index)['count'],
+              (_metric(row, index)['count'] as int) -
+                  (_metric(original, index)['count'] as int),
+              _metric(row, index)['meanScore'],
+              jsonEncode(
+                Map<String, Object?>.from(_metric(row, index)['labels'] as Map),
+              ),
+              row['detectorMs'],
               10,
             ],
       ]);
@@ -814,6 +847,63 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
     }
   }
 
+  Future<void> _copy(Map<Object?, Object?> result) async {
+    final thresholds = (result['thresholds'] as List).cast<int>();
+    final rows = (result['rows'] as List).cast<Map>();
+    final summary = [
+      'Rescue Vision photo diagnostics · EfficientDet-Lite0',
+      '${result['device']} · Android ${result['android']}',
+      '${result['width']} × ${result['height']} decoded pixels',
+      'Decoded pixel SHA-256: ${result['pixelSha256']}',
+      'Detection counts (up to 10) at ${thresholds.map((value) => '$value%').join(', ')}:',
+      for (final row in rows)
+        "${row['condition']}: ${(row['metrics'] as List).map((metric) => (metric as Map)['count']).join(', ')}",
+    ].join('\n');
+    try {
+      await Clipboard.setData(ClipboardData(text: summary));
+      if (mounted) setState(() => _message = 'Diagnostics summary copied.');
+    } on PlatformException {
+      if (mounted) {
+        setState(() => _message = 'Could not copy the diagnostics summary.');
+      }
+    }
+  }
+
+  Widget _table(Map<Object?, Object?> result) {
+    final thresholds = (result['thresholds'] as List).cast<int>();
+    final conditions = (result['rows'] as List).cast<Map>();
+    final original = conditions.first;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: DataTable(
+        columns: [
+          const DataColumn(label: Text('Condition')),
+          for (final threshold in thresholds)
+            DataColumn(label: Text('$threshold%'), numeric: true),
+        ],
+        rows: [
+          for (final row in conditions)
+            DataRow(
+              cells: [
+                DataCell(Text(row['condition'] as String)),
+                for (final (index, _) in thresholds.indexed)
+                  DataCell(
+                    Text(
+                      _showDelta
+                          ? _difference(
+                              (_metric(row, index)['count'] as int) -
+                                  (_metric(original, index)['count'] as int),
+                            )
+                          : '${_metric(row, index)['count']}',
+                    ),
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final result = _result;
@@ -826,7 +916,7 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
         ),
         const SizedBox(height: 8),
         const Text(
-          'Compare the original photo with simulated low light, blur, and haze. Counts use a maximum of 10 detections per image.',
+          'Compare an original photo with mild and strong simulations of low light, blur, and haze. The detector returns up to 10 results per image.',
         ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
@@ -837,38 +927,67 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
         if (_busy) const LinearProgressIndicator(),
         if (_message case final message?) Text(message),
         if (result != null) ...[
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: DataTable(
-              columns: [
-                const DataColumn(label: Text('Condition')),
-                for (final threshold in result['thresholds'] as List)
-                  DataColumn(label: Text('$threshold%'), numeric: true),
-              ],
-              rows: [
-                for (final row in (result['rows'] as List).cast<Map>())
-                  DataRow(
-                    cells: [
-                      DataCell(Text(row['condition'] as String)),
-                      for (final count in row['counts'] as List)
-                        DataCell(Text('$count')),
-                    ],
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Show change from original'),
+            value: _showDelta,
+            onChanged: (value) => setState(() => _showDelta = value),
+          ),
+          _table(result),
+          ExpansionTile(
+            title: const Text('Condition details at 35%'),
+            children: [
+              for (final row in (result['rows'] as List).cast<Map>())
+                ListTile(
+                  title: Text(row['condition'] as String),
+                  subtitle: Text(
+                    [
+                      row['settings'] as String,
+                      'Labels: ${_labels(_metric(row, 0))}',
+                      'Mean confidence: ${_confidenceText(_metric(row, 0)['meanScore'] as num?)}',
+                      'Detector call: ${(row['detectorMs'] as num).toStringAsFixed(1)} ms (one run)',
+                    ].join('\n'),
                   ),
-              ],
-            ),
+                ),
+            ],
+          ),
+          ExpansionTile(
+            title: const Text('Image and device details'),
+            children: [
+              ListTile(
+                title: Text(
+                  "${result['width']} × ${result['height']} decoded pixels",
+                ),
+                subtitle: Text(
+                  "${result['device']} · Android ${result['android']}",
+                ),
+              ),
+              ListTile(
+                title: const Text('Decoded pixel SHA-256'),
+                subtitle: SelectableText(result['pixelSha256'] as String),
+              ),
+            ],
           ),
           const Text(
-            'These are detection counts. Accuracy requires ground-truth annotations.',
+            'Detection counts and confidence describe model behavior. Accuracy requires ground-truth annotations.',
           ),
           OutlinedButton.icon(
             onPressed: _busy ? null : () => _export(result),
             icon: const Icon(Icons.download_outlined),
             label: const Text('Save diagnostics CSV'),
           ),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : () => _copy(result),
+            icon: const Icon(Icons.copy_outlined),
+            label: const Text('Copy diagnostics summary'),
+          ),
         ],
       ],
     );
   }
+
+  String _confidenceText(num? score) =>
+      score == null ? '—' : '${(score * 100).toStringAsFixed(1)}%';
 }
 
 class _ImageAnalysisScreen extends StatefulWidget {

@@ -159,6 +159,16 @@ void main() {
                   'condition': condition,
                   'settings': 'Test setting',
                   'detectorMs': 20.0,
+                  'predictions': [
+                    {
+                      'label': 'person',
+                      'score': 0.95,
+                      'left': 0.1,
+                      'top': 0.2,
+                      'right': 0.6,
+                      'bottom': 0.8,
+                    },
+                  ],
                   'metrics': [
                     for (var threshold = 0; threshold < 5; threshold++)
                       {
@@ -207,5 +217,18 @@ void main() {
     expect(lines.last, contains('"Haze · strong"'));
     expect(lines.last, contains('"95","2","-6"'));
     expect(find.text('Diagnostics CSV saved.'), findsOneWidget);
+    await tapVisible('Export predictions JSON');
+    final data = jsonDecode(exported!) as Map<String, dynamic>;
+    expect(data['decodedPixelSha256'], 'sample-image');
+    expect(data['boxCoordinates'], 'normalized');
+    expect(data['minimumDetectorConfidence'], 0.35);
+    final exportedConditions = data['conditions'] as List;
+    expect(exportedConditions, hasLength(7));
+    expect(exportedConditions.last['condition'], 'Haze · strong');
+    final box = (exportedConditions.last['detections'] as List).single as Map;
+    expect(box['label'], 'person');
+    expect(box['score'], 0.95);
+    expect(box['left'], 0.1);
+    expect(box['bottom'], 0.8);
   });
 }

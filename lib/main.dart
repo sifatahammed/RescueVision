@@ -775,7 +775,10 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
 
   String _difference(int value) => value > 0 ? '+$value' : '$value';
 
-  Future<void> _export(Map<Object?, Object?> result) async {
+  Future<void> _export(
+    Map<Object?, Object?> result, {
+    bool predictions = false,
+  }) async {
     setState(() {
       _busy = true;
       _message = null;
@@ -784,64 +787,95 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
       final thresholds = (result['thresholds'] as List).cast<int>();
       final conditions = (result['rows'] as List).cast<Map>();
       final original = conditions.first;
-      final content = _encodeCsv([
-        [
-          'model',
-          'device',
-          'android',
-          'width',
-          'height',
-          'decoded_pixel_sha256',
-          'condition',
-          'condition_settings',
-          'minimum_confidence_percent',
-          'detection_count',
-          'count_delta_from_original',
-          'mean_detection_confidence',
-          'label_counts_json',
-          'condition_detector_ms',
-          'max_detector_results',
-        ],
-        for (final row in conditions)
-          for (final (index, threshold) in thresholds.indexed)
-            [
-              'EfficientDet-Lite0',
-              result['device'],
-              result['android'],
-              result['width'],
-              result['height'],
-              result['pixelSha256'],
-              row['condition'],
-              row['settings'],
-              threshold,
-              _metric(row, index)['count'],
-              (_metric(row, index)['count'] as int) -
-                  (_metric(original, index)['count'] as int),
-              _metric(row, index)['meanScore'],
-              jsonEncode(
-                Map<String, Object?>.from(_metric(row, index)['labels'] as Map),
-              ),
-              row['detectorMs'],
-              10,
-            ],
-      ]);
+      final content = predictions
+          ? const JsonEncoder.withIndent('  ').convert({
+              'schemaVersion': 1,
+              'model': 'EfficientDet-Lite0',
+              'device': result['device'],
+              'android': result['android'],
+              'imageWidth': result['width'],
+              'imageHeight': result['height'],
+              'decodedPixelSha256': result['pixelSha256'],
+              'boxCoordinates': 'normalized',
+              'minimumDetectorConfidence': 0.35,
+              'maxDetectorResults': 10,
+              'thresholdsPercent': thresholds,
+              'conditions': [
+                for (final row in conditions)
+                  {
+                    'condition': row['condition'],
+                    'settings': row['settings'],
+                    'detections': row['predictions'],
+                  },
+              ],
+            })
+          : _encodeCsv([
+              [
+                'model',
+                'device',
+                'android',
+                'width',
+                'height',
+                'decoded_pixel_sha256',
+                'condition',
+                'condition_settings',
+                'minimum_confidence_percent',
+                'detection_count',
+                'count_delta_from_original',
+                'mean_detection_confidence',
+                'label_counts_json',
+                'condition_detector_ms',
+                'max_detector_results',
+              ],
+              for (final row in conditions)
+                for (final (index, threshold) in thresholds.indexed)
+                  [
+                    'EfficientDet-Lite0',
+                    result['device'],
+                    result['android'],
+                    result['width'],
+                    result['height'],
+                    result['pixelSha256'],
+                    row['condition'],
+                    row['settings'],
+                    threshold,
+                    _metric(row, index)['count'],
+                    (_metric(row, index)['count'] as int) -
+                        (_metric(original, index)['count'] as int),
+                    _metric(row, index)['meanScore'],
+                    jsonEncode(
+                      Map<String, Object?>.from(
+                        _metric(row, index)['labels'] as Map,
+                      ),
+                    ),
+                    row['detectorMs'],
+                    10,
+                  ],
+            ]);
       final saved = await _channel.invokeMethod<bool>('exportAssessment', {
         'name':
-            'rescue-vision-diagnostics-${DateTime.now().microsecondsSinceEpoch}.csv',
-        'mime': 'text/csv',
+            'rescue-vision-diagnostics-${DateTime.now().microsecondsSinceEpoch}.${predictions ? 'json' : 'csv'}',
+        'mime': predictions ? 'application/json' : 'text/csv',
         'content': content,
       });
       if (mounted && saved == true) {
-        setState(() => _message = 'Diagnostics CSV saved.');
+        setState(
+          () => _message = predictions
+              ? 'Predictions JSON saved.'
+              : 'Diagnostics CSV saved.',
+        );
       }
     } on PlatformException catch (error) {
       if (mounted) {
         setState(
-          () => _message = error.message ?? 'Could not save diagnostics CSV.',
+          () => _message =
+              error.message ?? 'Could not save the diagnostics export.',
         );
       }
     } on MissingPluginException {
-      if (mounted) setState(() => _message = 'CSV export requires Android.');
+      if (mounted) {
+        setState(() => _message = 'Diagnostics export requires Android.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -975,6 +1009,11 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
             onPressed: _busy ? null : () => _export(result),
             icon: const Icon(Icons.download_outlined),
             label: const Text('Save diagnostics CSV'),
+          ),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : () => _export(result, predictions: true),
+            icon: const Icon(Icons.data_object),
+            label: const Text('Export predictions JSON'),
           ),
           OutlinedButton.icon(
             onPressed: _busy ? null : () => _copy(result),

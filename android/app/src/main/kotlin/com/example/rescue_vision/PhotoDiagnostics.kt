@@ -44,7 +44,22 @@ internal fun runPhotoDiagnostics(context: Context, source: Bitmap): Map<String, 
             } finally {
                 image.close()
             }
-            val categories = result.detections().mapNotNull { it.categories().firstOrNull() }
+            val detections = result.detections()
+            val categories = detections.mapNotNull { it.categories().firstOrNull() }
+            val predictions = detections.mapNotNull { detection ->
+                val category = detection.categories().firstOrNull() ?: return@mapNotNull null
+                val box = detection.boundingBox()
+                val left = (box.left.toDouble() / source.width).coerceIn(0.0, 1.0)
+                val top = (box.top.toDouble() / source.height).coerceIn(0.0, 1.0)
+                val right = (box.right.toDouble() / source.width).coerceIn(0.0, 1.0)
+                val bottom = (box.bottom.toDouble() / source.height).coerceIn(0.0, 1.0)
+                if (left >= right || top >= bottom) return@mapNotNull null
+                mapOf(
+                    "label" to category.categoryName().ifBlank { "Object" },
+                    "score" to category.score().toDouble(),
+                    "left" to left, "top" to top, "right" to right, "bottom" to bottom,
+                )
+            }
             val metrics = thresholds.map { threshold ->
                 val passing = categories.filter { it.score() + 0.0000001f >= threshold / 100f }
                 mapOf(
@@ -59,6 +74,7 @@ internal fun runPhotoDiagnostics(context: Context, source: Bitmap): Map<String, 
                 "settings" to condition.settings,
                 "detectorMs" to detectorMs,
                 "metrics" to metrics,
+                "predictions" to predictions,
             )
         }
     }

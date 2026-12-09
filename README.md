@@ -28,6 +28,32 @@ The Android prototype can analyze photos from the camera or gallery using Google
 
 The initial setup and build may need an internet connection. Photo inference runs locally with the bundled model. See [RESEARCH_PLAN.md](RESEARCH_PLAN.md) for the planned evaluation.
 
+## Optional YOLOv8n diagnostics
+
+Local research builds can include the pretrained YOLOv8n COCO detector alongside EfficientDet-Lite0 in **Lab → Photo Diagnostics**. To prepare the optional assets, download the [YOLOv8n checkpoint used for this evaluation](https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.pt). In a Python environment with Ultralytics and ONNX installed, run the following from the repository root with `yolov8n.pt` available locally. See the [Ultralytics export guide](https://docs.ultralytics.com/modes/export/) and [model terms](https://www.ultralytics.com/license) before distributing a build containing the model.
+
+```python
+from pathlib import Path
+from shutil import copyfile
+
+from ultralytics import YOLO
+
+model = YOLO("yolov8n.pt")
+assert len(model.names) == 80 and model.names[0] == "person"
+exported = model.export(
+    format="onnx", imgsz=640, opset=17, simplify=False,
+    dynamic=False, nms=False, device="cpu",
+)
+assets = Path("android/app/src/main/assets")
+assets.mkdir(parents=True, exist_ok=True)
+copyfile(exported, assets / "yolov8n.onnx")
+(assets / "yolov8n-labels.txt").write_text(
+    "\n".join(model.names[i] for i in range(80)) + "\n", encoding="utf-8",
+)
+```
+
+Rebuild the APK to enable the detector selector. Prediction JSON and diagnostics CSV record the model used. The optional weights are prepared locally.
+
 ## Prototype features
 
 - **Offline photo analysis** accepts camera or gallery photos and runs the bundled EfficientDet-Lite0 detector on the device. Image Analysis shows bounding boxes, labels, and confidence scores. Adjust the minimum confidence, hide boxes to inspect the photo, and zoom in or reset the view.
@@ -36,7 +62,7 @@ The initial setup and build may need an internet connection. Photo inference run
 - **Live camera benchmark** runs from the live camera screen. Tap **Run benchmark** for a 3-second warm-up and a 15-second measurement. The countdown shows the current phase and measured frame count. **Cancel benchmark** stops the current run and keeps earlier results. Each completed run reports analyzed FPS, frame count, and median and 95th-percentile detector latency. Analysis is capped at 5 FPS. Use **Copy results** for the latest summary or **Save CSV** for per-frame timings and device details.
 - **Across-run comparison** appears at the bottom of **Session runs** after at least two completed benchmarks in the same live-camera session. Each run lists its start time and analyzed frame size. The **Across runs** line shows the ranges of analyzed FPS, per-run median latency, and per-run p95 latency. Use **Copy session** or **Save CSV** in the session dialog to keep a report with one summary row per run. **Clear session** removes the runs from the screen. Previously exported files remain available.
 - **Photo diagnostics** in **Lab** compares an original photo with mild and strong simulations of low light, blur, and haze. Switch between detection counts and changes from the original at 35%, 50%, 65%, 80%, and 95% confidence. Condition details at 35% show class counts, mean detection confidence, and a single detector-call latency measurement. Image details show the decoded-pixel SHA-256, dimensions, and device information. **Save diagnostics CSV** exports all 35 condition and threshold combinations with their settings and metrics. **Copy diagnostics summary** copies the counts and image fingerprint. **Export predictions JSON** saves the image fingerprint and the predicted labels, confidence scores, and normalized bounding boxes for all seven conditions. Use this export with reference annotations to evaluate localization, precision, and recall. Photo diagnostics requests up to 30 detections per condition across all labels. JSON and CSV exports record the configured limit. Precision and recall require labeled evaluation images.
-- **Batch photo diagnostics** analyzes up to 20 selected photos on the device. In **Lab → Photo Diagnostics**, tap **Choose multiple photos**, select the files, and review the number analyzed and any failures. **Export batch predictions JSON** saves one named prediction record per successful photo and lists failed files separately. **Export batch diagnostics CSV** saves 35 data rows per successful photo, one per condition and threshold. Single-photo and batch exports include the source filename as `fileName` in JSON or `file_name` in CSV, along with the decoded-pixel fingerprint.
+- **Batch photo diagnostics** analyzes up to 20 selected photos on the device. In **Lab → Photo Diagnostics**, tap **Choose multiple photos**, select the files, and review the number analyzed and any failures. **Export batch predictions JSON** saves one named prediction record per successful photo and lists failed files separately. **Export batch diagnostics CSV** saves 35 data rows per successful photo, one per condition and threshold. Single-photo and batch exports include the source filename as `fileName` in JSON or `file_name` in CSV, along with the decoded-pixel fingerprint. Photo Diagnostics displays the latest completed single-photo or batch result with its export buttons. Canceling the picker keeps the previous result visible.
 - **Research Lab** runs 10 warm-up passes and 50 timed detector calls on a selected photo. It reports median and 95th-percentile latency and the fastest-to-slowest range. Export individual timings to CSV or copy the summary to the clipboard. The measurement covers the detector call and excludes photo decoding and screen rendering.
 
 ## Research question
@@ -93,7 +119,7 @@ The Android app currently runs EfficientDet-Lite0. The custom `best.pt` checkpoi
 
 ## Pilot results
 
-The [Android baseline pilot report](RESEARCH_REPORT.md) documents three live-camera benchmark runs and a three-image person-detection pilot. The [six-image disaster-scene follow-up](RESEARCH_REPORT.md#six-image-disaster-scene-follow-up) reports person precision, recall, and false alarms on the original photos and their simulated variants. On the six originals, the baseline matched 7 of 17 annotated people at 35% confidence. In a paired 20-photo follow-up, increasing the diagnostics limit from 10 to 30 recovered one additional person on the original photos at 35% confidence. Recall increased from 53.3% to 54.4% with 10 false positives in both runs.
+The [Android baseline pilot report](RESEARCH_REPORT.md) documents three live-camera benchmark runs and a three-image person-detection pilot. The [six-image disaster-scene follow-up](RESEARCH_REPORT.md#six-image-disaster-scene-follow-up) reports person precision, recall, and false alarms on the original photos and their simulated variants. On the six originals, the baseline matched 7 of 17 annotated people at 35% confidence. In a paired 20-photo follow-up, increasing the diagnostics limit from 10 to 30 recovered one additional person on the original photos at 35% confidence. Recall increased from 53.3% to 54.4% with 10 false positives in both runs. The [person-detector comparison](RESEARCH_REPORT.md#person-detector-comparison) covers the 20 original photos and a paired Android smoke test.
 
 ## Planned experiments
 

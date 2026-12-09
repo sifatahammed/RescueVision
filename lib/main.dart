@@ -739,6 +739,20 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
   Map<Object?, Object?>? _batch;
   bool _busy = false;
   bool _showDelta = false;
+  String _detector = 'efficientdet';
+  late final Future<bool> _hasYolo = _checkYoloAssets();
+
+  Future<bool> _checkYoloAssets() async {
+    try {
+      return await _channel.invokeMethod<bool>('photoDiagnosticsHasYolo') ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   String? _message;
 
   Future<void> _run() async {
@@ -749,8 +763,14 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
     try {
       final result = await _channel.invokeMapMethod<Object?, Object?>(
         'diagnosticPhoto',
+        {'model': _detector},
       );
-      if (mounted && result != null) setState(() => _result = result);
+      if (mounted && result != null) {
+        setState(() {
+          _result = result;
+          _batch = null;
+        });
+      }
     } on PlatformException catch (error) {
       if (mounted) {
         setState(() => _message = error.message ?? 'Diagnostics failed.');
@@ -772,8 +792,14 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
     try {
       final batch = await _channel.invokeMapMethod<Object?, Object?>(
         'diagnosticsBatch',
+        {'model': _detector},
       );
-      if (mounted && batch != null) setState(() => _batch = batch);
+      if (mounted && batch != null) {
+        setState(() {
+          _batch = batch;
+          _result = null;
+        });
+      }
     } on PlatformException catch (error) {
       if (mounted) {
         setState(() => _message = error.message ?? 'Batch diagnostics failed.');
@@ -789,7 +815,7 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
 
   Map<String, Object?> _predictionRecord(Map result) => {
     'schemaVersion': 1,
-    'model': 'EfficientDet-Lite0',
+    'model': result['model'] ?? 'EfficientDet-Lite0',
     'device': result['device'],
     'android': result['android'],
     'imageWidth': result['width'],
@@ -887,7 +913,7 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
         final metric = _metric(row, index);
         yield [
           image['fileName'],
-          'EfficientDet-Lite0',
+          image['model'] ?? 'EfficientDet-Lite0',
           image['device'],
           image['android'],
           image['width'],
@@ -965,7 +991,7 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
     final thresholds = (result['thresholds'] as List).cast<int>();
     final rows = (result['rows'] as List).cast<Map>();
     final summary = [
-      'Rescue Vision photo diagnostics · EfficientDet-Lite0',
+      "Rescue Vision photo diagnostics · ${result['model'] ?? 'EfficientDet-Lite0'}",
       '${result['device']} · Android ${result['android']}',
       '${result['width']} × ${result['height']} decoded pixels',
       'Decoded pixel SHA-256: ${result['pixelSha256']}',
@@ -1030,9 +1056,34 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
         ),
         const SizedBox(height: 8),
         const Text(
-          'Compare an original photo with mild and strong simulations of low light, blur, and haze. The detector returns up to 10 results per image.',
+          'Compare an original photo with mild and strong simulations of low light, blur, and haze. Each condition requests up to 30 detections.',
         ),
         const SizedBox(height: 8),
+        FutureBuilder<bool>(
+          future: _hasYolo,
+          builder: (context, snapshot) {
+            if (snapshot.data != true) return const SizedBox.shrink();
+            return DropdownButton<String>(
+              value: _detector,
+              isExpanded: true,
+              items: const [
+                DropdownMenuItem(
+                  value: 'efficientdet',
+                  child: Text('EfficientDet-Lite0'),
+                ),
+                DropdownMenuItem(
+                  value: 'yolov8n',
+                  child: Text('YOLOv8n (COCO)'),
+                ),
+              ],
+              onChanged: _busy
+                  ? null
+                  : (value) {
+                      if (value != null) setState(() => _detector = value);
+                    },
+            );
+          },
+        ),
         OutlinedButton.icon(
           onPressed: _busy ? null : _run,
           icon: const Icon(Icons.analytics_outlined),
@@ -1043,7 +1094,13 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
           icon: const Icon(Icons.photo_library_outlined),
           label: const Text('Choose multiple photos'),
         ),
+        if (_busy) const LinearProgressIndicator(),
+        if (_message case final message?) Text(message),
         if (_batch case final batch?) ...[
+          const SizedBox(height: 16),
+          Text('Batch results', style: Theme.of(context).textTheme.titleMedium),
+          if ((batch['photos'] as List).firstOrNull case final Map first)
+            Text("Batch model: ${first['model'] ?? 'EfficientDet-Lite0'}"),
           Text(
             "${(batch['photos'] as List).length} analyzed · ${(batch['failures'] as List).length} failed",
           ),
@@ -1064,9 +1121,13 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
             label: const Text('Export batch diagnostics CSV'),
           ),
         ],
-        if (_busy) const LinearProgressIndicator(),
-        if (_message case final message?) Text(message),
         if (result != null) ...[
+          const SizedBox(height: 16),
+          Text(
+            result['fileName'] as String? ?? 'Photo result',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          Text("Result model: ${result['model'] ?? 'EfficientDet-Lite0'}"),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Show change from original'),

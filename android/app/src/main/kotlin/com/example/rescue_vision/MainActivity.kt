@@ -36,6 +36,7 @@ import kotlin.math.max
 class MainActivity : FlutterActivity() {
     private val analysis = Executors.newSingleThreadExecutor()
     private var pending: MethodChannel.Result? = null
+    private var pendingYolo = false
     private var cameraPhoto: File? = null
     private var pendingExport: Pair<MethodChannel.Result, String>? = null
 
@@ -72,6 +73,10 @@ class MainActivity : FlutterActivity() {
                             result.error("live_camera", "Could not open live detection.", null)
                         }
                     }
+                    call.method == "photoDiagnosticsHasYolo" -> {
+                        val models = assets.list("").orEmpty()
+                        result.success("yolov8n.onnx" in models && "yolov8n-labels.txt" in models)
+                    }
                     call.method == "assessmentLocation" -> requestAssessmentLocation(result)
                     call.method == "exportAssessment" -> exportAssessment(call, result)
                     call.method == "assessmentDirectory" -> result.success(noBackupFilesDir.resolve("assessments").path)
@@ -80,6 +85,8 @@ class MainActivity : FlutterActivity() {
                     else -> {
                         val useCamera = call.method == "captureAndAnalyze"
                         pending = result
+                        pendingYolo = call.method in setOf("diagnosticPhoto", "diagnosticsBatch") &&
+                            call.argument<String>("model") == "yolov8n"
                         try {
                             if (useCamera) {
                                 if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
@@ -119,6 +126,8 @@ class MainActivity : FlutterActivity() {
         }
         if (requestCode != PICK_PHOTO && requestCode != TAKE_PHOTO && requestCode != BENCHMARK_PHOTO && requestCode != LIVE_FRAME && requestCode != DIAGNOSTIC_PHOTO && requestCode != DIAGNOSTIC_BATCH) return
         val result = pending ?: return
+        val useYolo = pendingYolo
+        pendingYolo = false
         val uri = data?.data
         val returnsCameraPhoto = requestCode == TAKE_PHOTO || requestCode == LIVE_FRAME
         val photo = if (returnsCameraPhoto) cameraPhoto else null
@@ -157,10 +166,10 @@ class MainActivity : FlutterActivity() {
                     analyze(decodePhoto(FileProvider.getUriForFile(this, "$packageName.camera", captured))) +
                         ("confidenceThreshold" to threshold.coerceIn(0.35, 1.0))
                 } else if (requestCode == DIAGNOSTIC_BATCH) {
-                    runDiagnosticsBatch(batch)
+                    PhotoDiagnosticsDetector(this, useYolo).use { runDiagnosticsBatch(batch, it) }
                 } else if (requestCode == DIAGNOSTIC_PHOTO) {
                     val selected = uri ?: throw FileNotFoundException("No photo selected.")
-                    diagnosePhoto(selected, photoName(selected, "Photo"))
+                    PhotoDiagnosticsDetector(this, useYolo).use { diagnosePhoto(selected, photoName(selected, "Photo"), it) }
                 } else if (requestCode == BENCHMARK_PHOTO) {
                     benchmark(uri ?: throw FileNotFoundException("No photo selected."))
                 } else {
@@ -243,23 +252,23 @@ class MainActivity : FlutterActivity() {
                 ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
         }.getOrNull()?.takeIf { it.isNotBlank() } ?: fallback
 
-    private fun diagnosePhoto(uri: Uri, name: String): Map<String, Any> {
+    private fun diagnosePhoto(uri: Uri, name: String, detector: PhotoDiagnosticsDetector): Map<String, Any> {
         val bitmap = decodePhoto(uri)
         try {
-            return runPhotoDiagnostics(this, bitmap) + ("fileName" to name)
+            return runPhotoDiagnostics(bitmap, detector) + ("fileName" to name)
         } finally {
             bitmap.recycle()
         }
     }
 
 
-    private fun runDiagnosticsBatch(uris: List<Uri>): Map<String, Any> {
+    private fun runDiagnosticsBatch(uris: List<Uri>, detector: PhotoDiagnosticsDetector): Map<String, Any> {
         val photos = mutableListOf<Map<String, Any>>()
         val failures = mutableListOf<Map<String, Any>>()
         uris.forEachIndexed { index, uri ->
             val name = photoName(uri, "Photo ${index + 1}")
             try {
-                photos.add(diagnosePhoto(uri, name))
+                photos.add(diagnosePhoto(uri, name, detector))
             } catch (error: Exception) {
                 Log.w("RescueVision", "Could not analyze a photo in the batch", error)
                 failures.add(mapOf("fileName" to name, "reason" to "Could not analyze photo"))

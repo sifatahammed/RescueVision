@@ -8,6 +8,7 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.os.Build
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import java.nio.ByteBuffer
@@ -32,52 +33,69 @@ private val diagnosticConditions = listOf(
     Condition("Haze · strong", Effect.HAZE, 102f, "RGB 220/225/230 overlay, alpha 102/255"),
 )
 
-internal fun runPhotoDiagnostics(context: Context, source: Bitmap): Map<String, Any> {
+internal data class PhotoDetection(val label: String, val score: Float, val box: RectF)
+
+internal class PhotoDiagnosticsDetector(context: Context, useYolo: Boolean) : AutoCloseable {
+    val model = if (useYolo) "YOLOv8n (COCO)" else "EfficientDet-Lite0"
     val maxResults = 30
-    val thresholds = listOf(35, 50, 65, 80, 95)
-    val rows = createBaselineDetector(context, maxResults).use { detector ->
-        diagnosticConditions.map { condition ->
-            val image = BitmapImageBuilder(renderCondition(source, condition)).build()
-            val start = System.nanoTime()
-            val (result, detectorMs) = try {
-                val detection = detector.detect(image)
-                detection to ((System.nanoTime() - start) / 1_000_000.0)
-            } finally {
-                image.close()
-            }
-            val detections = result.detections()
-            val categories = detections.mapNotNull { it.categories().firstOrNull() }
-            val predictions = detections.mapNotNull { detection ->
+    private val yolo = if (useYolo) YoloPhotoDetector(context) else null
+    private val baseline = if (useYolo) null else createBaselineDetector(context, maxResults)
+
+    fun detect(source: Bitmap): List<PhotoDetection> {
+        yolo?.let { return it.detect(source, maxResults) }
+        val image = BitmapImageBuilder(source).build()
+        return try {
+            checkNotNull(baseline).detect(image).detections().mapNotNull { detection ->
                 val category = detection.categories().firstOrNull() ?: return@mapNotNull null
-                val box = detection.boundingBox()
-                val left = (box.left.toDouble() / source.width).coerceIn(0.0, 1.0)
-                val top = (box.top.toDouble() / source.height).coerceIn(0.0, 1.0)
-                val right = (box.right.toDouble() / source.width).coerceIn(0.0, 1.0)
-                val bottom = (box.bottom.toDouble() / source.height).coerceIn(0.0, 1.0)
-                if (left >= right || top >= bottom) return@mapNotNull null
-                mapOf(
-                    "label" to category.categoryName().ifBlank { "Object" },
-                    "score" to category.score().toDouble(),
-                    "left" to left, "top" to top, "right" to right, "bottom" to bottom,
-                )
+                PhotoDetection(category.categoryName().ifBlank { "Object" }, category.score(), detection.boundingBox())
             }
-            val metrics = thresholds.map { threshold ->
-                val passing = categories.filter { it.score() + 0.0000001f >= threshold / 100f }
-                mapOf(
-                    "count" to passing.size,
-                    "meanScore" to if (passing.isEmpty()) null else passing.map { it.score() }.average(),
-                    "labels" to passing.groupingBy { it.categoryName().ifBlank { "Object" } }
-                        .eachCount().toSortedMap(),
-                )
-            }
+        } finally {
+            image.close()
+        }
+    }
+
+    override fun close() {
+        baseline?.close()
+        yolo?.close()
+    }
+}
+
+internal fun runPhotoDiagnostics(source: Bitmap, detector: PhotoDiagnosticsDetector): Map<String, Any> {
+    val thresholds = listOf(35, 50, 65, 80, 95)
+    val rows = diagnosticConditions.map { condition ->
+        val frame = renderCondition(source, condition)
+        val start = System.nanoTime()
+        val (detections, detectorMs) = try {
+            val results = detector.detect(frame)
+            results to ((System.nanoTime() - start) / 1_000_000.0)
+        } finally {
+            frame.recycle()
+        }
+        val predictions = detections.mapNotNull { detection ->
+            val box = detection.box
+            val left = (box.left.toDouble() / source.width).coerceIn(0.0, 1.0)
+            val top = (box.top.toDouble() / source.height).coerceIn(0.0, 1.0)
+            val right = (box.right.toDouble() / source.width).coerceIn(0.0, 1.0)
+            val bottom = (box.bottom.toDouble() / source.height).coerceIn(0.0, 1.0)
+            if (left >= right || top >= bottom) return@mapNotNull null
+            mapOf("label" to detection.label, "score" to detection.score.toDouble(),
+                "left" to left, "top" to top, "right" to right, "bottom" to bottom)
+        }
+        val metrics = thresholds.map { threshold ->
+            val passing = detections.filter { it.score + 0.0000001f >= threshold / 100f }
             mapOf(
-                "condition" to condition.name,
-                "settings" to condition.settings,
-                "detectorMs" to detectorMs,
-                "metrics" to metrics,
-                "predictions" to predictions,
+                "count" to passing.size,
+                "meanScore" to if (passing.isEmpty()) null else passing.map { it.score }.average(),
+                "labels" to passing.groupingBy { it.label }.eachCount().toSortedMap(),
             )
         }
+        mapOf(
+            "condition" to condition.name,
+            "settings" to condition.settings,
+            "detectorMs" to detectorMs,
+            "metrics" to metrics,
+            "predictions" to predictions,
+        )
     }
     return mapOf(
         "width" to source.width,
@@ -85,7 +103,8 @@ internal fun runPhotoDiagnostics(context: Context, source: Bitmap): Map<String, 
         "pixelSha256" to pixelFingerprint(source),
         "device" to Build.MODEL,
         "android" to Build.VERSION.RELEASE,
-        "maxDetectorResults" to maxResults,
+        "model" to detector.model,
+        "maxDetectorResults" to detector.maxResults,
         "thresholds" to thresholds,
         "rows" to rows,
     )

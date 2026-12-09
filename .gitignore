@@ -68,3 +68,7 @@ AGENTS.md
 
 # Local baseline weights pending redistribution review
 /android/app/src/main/assets/efficientdet_lite0.tflite
+
+# Optional locally exported YOLO model assets
+/android/app/src/main/assets/yolov8n.onnx
+/android/app/src/main/assets/yolov8n-labels.txt

@@ -94,6 +94,29 @@ The original and six variants yield 42 image-condition pairs and 119 reference i
 
 The two no-person photos and their variants produced six false alarms at 35% and none at 50% or higher. Higher thresholds removed false alarms and sharply reduced recall. Precision is undefined when no predictions are retained. These results are descriptive. Use a larger labeled set before selecting a default confidence threshold.
 
+## Person detector comparison
+
+The reviewed evaluation set contains 20 disaster-scene photos and 90 reference people. Predicted person boxes are matched one to one at IoU ≥ 0.50 in descending confidence order. An unmatched prediction centered in an annotated ignore region is excluded. These results are descriptive for this set.
+
+### EfficientDet-Lite0 detection limit
+
+The paired Android runs used the same decoded image fingerprints, seven conditions, and five thresholds on device CPH2059 (Android 11). Increasing the result limit from 10 to 30 changed only the original D19 photo at 35% confidence. One new prediction matched an annotated person and another fell in an ignore region. Across the 20 originals, correct detections rose from 48 to 49, recall rose from 53.3% to 54.4%, and false positives remained at 10.
+
+### Pretrained YOLOv8n on the 20 original photos
+
+YOLOv8n used COCO pretrained weights on the Windows CPU. EfficientDet-Lite0 used the 30-result Android export. Both models used the same reviewed person annotations and matching rule.
+
+| Model at 35% confidence | Correct detections | False positives | Missed people | Precision | Recall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| EfficientDet-Lite0 | 49 | 10 | 41 | 83.1% | 54.4% |
+| YOLOv8n | 56 | 6 | 34 | 90.3% | 62.2% |
+
+### Paired Android check on D19
+
+The two Android exports used the same photo fingerprint, device, and 30-result limit. At 35% on the original image, EfficientDet-Lite0 matched 9 of 14 people with one false positive. YOLOv8n matched 7 with zero false positives. At 50%, both matched four people. At 35% under strong haze, YOLOv8n matched eight and EfficientDet-Lite0 matched six.
+
+The paired JSON exports contain predictions. Use CSV exports from a full same-device run to compare reported detector times and performance under all conditions. The Colab experiment evaluates custom damaged-building detection on a location-held-out building dataset.
+
 ## Follow-up evaluation
 
 1. Assemble ground-level disaster images with recorded origins and permissions. Include scenes with multiple people, partially occluded or distant people, and scenes without people. Keep personal images and restricted material outside the public repository.

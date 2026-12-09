@@ -143,6 +143,7 @@ void main() {
       'Haze · strong',
     ];
     String? exported;
+    var cancelBatch = true;
     messenger.setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
         case 'diagnosticPhoto':
@@ -180,6 +181,17 @@ void main() {
                   ],
                 },
             ],
+          };
+        case 'diagnosticsBatch':
+          if (cancelBatch) {
+            cancelBatch = false;
+            return null;
+          }
+          return {
+            'photos': [
+              {'fileName': 'D02.jpg', 'model': 'EfficientDet-Lite0'},
+            ],
+            'failures': [],
           };
         case 'exportAssessment':
           exported = (call.arguments as Map)['content'] as String;
@@ -234,5 +246,27 @@ void main() {
     expect(box['score'], 0.95);
     expect(box['left'], 0.1);
     expect(box['bottom'], 0.8);
+
+    Future<void> choose(String label) async {
+      final button = find.text(label);
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+
+    await choose('Choose multiple photos');
+    expect(find.text('Export predictions JSON'), findsOneWidget);
+    expect(find.text('Batch results'), findsNothing);
+
+    await choose('Choose multiple photos');
+    expect(find.text('Export batch predictions JSON'), findsOneWidget);
+    expect(find.text('Export predictions JSON'), findsNothing);
+    expect(find.text('Save diagnostics CSV'), findsNothing);
+
+    await choose('Choose photo for diagnostics');
+    expect(find.text('Export predictions JSON'), findsOneWidget);
+    expect(find.text('Export batch predictions JSON'), findsNothing);
+    expect(find.text('Export batch diagnostics CSV'), findsNothing);
   });
 }

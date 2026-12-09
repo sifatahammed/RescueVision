@@ -20,7 +20,6 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
 import androidx.core.content.FileProvider
-import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.objectdetector.ObjectDetector
 import io.flutter.embedding.android.FlutterActivity
@@ -65,6 +64,7 @@ class MainActivity : FlutterActivity() {
                             cameraPhoto = photo
                             val intent = Intent(this, LiveDetectionActivity::class.java)
                                 .putExtra(LiveDetectionActivity.EXTRA_CAPTURE_PATH, photo.absolutePath)
+                                .putExtra(LiveDetectionActivity.EXTRA_USE_YOLO, call.argument<String>("model") == "yolov8n")
                             startActivityForResult(intent, LIVE_FRAME)
                         } catch (_: Exception) {
                             cameraPhoto?.delete()
@@ -85,8 +85,7 @@ class MainActivity : FlutterActivity() {
                     else -> {
                         val useCamera = call.method == "captureAndAnalyze"
                         pending = result
-                        pendingYolo = call.method in setOf("diagnosticPhoto", "diagnosticsBatch") &&
-                            call.argument<String>("model") == "yolov8n"
+                        pendingYolo = call.argument<String>("model") == "yolov8n"
                         try {
                             if (useCamera) {
                                 if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
@@ -158,22 +157,25 @@ class MainActivity : FlutterActivity() {
                             ?.copy(Bitmap.Config.ARGB_8888, false)
                             ?: throw FileNotFoundException("The camera did not return a photo.")
                     }
-                    analyze(bitmap)
+                    analyze(bitmap, useYolo)
                 } else if (requestCode == LIVE_FRAME) {
                     val captured = photo?.takeIf { it.length() > 0 }
                         ?: throw FileNotFoundException("The live frame was not captured.")
                     val threshold = data?.getDoubleExtra(LiveDetectionActivity.EXTRA_THRESHOLD, 0.35) ?: 0.35
-                    analyze(decodePhoto(FileProvider.getUriForFile(this, "$packageName.camera", captured))) +
+                    analyze(
+                        decodePhoto(FileProvider.getUriForFile(this, "$packageName.camera", captured)),
+                        data?.getBooleanExtra(LiveDetectionActivity.EXTRA_USE_YOLO, false) == true,
+                    ) +
                         ("confidenceThreshold" to threshold.coerceIn(0.35, 1.0))
                 } else if (requestCode == DIAGNOSTIC_BATCH) {
-                    PhotoDiagnosticsDetector(this, useYolo).use { runDiagnosticsBatch(batch, it) }
+                    PhotoDetector(this, useYolo, maxResults = 30).use { runDiagnosticsBatch(batch, it) }
                 } else if (requestCode == DIAGNOSTIC_PHOTO) {
                     val selected = uri ?: throw FileNotFoundException("No photo selected.")
-                    PhotoDiagnosticsDetector(this, useYolo).use { diagnosePhoto(selected, photoName(selected, "Photo"), it) }
+                    PhotoDetector(this, useYolo, maxResults = 30).use { diagnosePhoto(selected, photoName(selected, "Photo"), it) }
                 } else if (requestCode == BENCHMARK_PHOTO) {
-                    benchmark(uri ?: throw FileNotFoundException("No photo selected."))
+                    benchmark(uri ?: throw FileNotFoundException("No photo selected."), useYolo)
                 } else {
-                    analyze(decodePhoto(uri ?: throw FileNotFoundException("No photo selected.")))
+                    analyze(decodePhoto(uri ?: throw FileNotFoundException("No photo selected.")), useYolo)
                 }
             }
             photo?.delete()
@@ -252,7 +254,7 @@ class MainActivity : FlutterActivity() {
                 ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
         }.getOrNull()?.takeIf { it.isNotBlank() } ?: fallback
 
-    private fun diagnosePhoto(uri: Uri, name: String, detector: PhotoDiagnosticsDetector): Map<String, Any> {
+    private fun diagnosePhoto(uri: Uri, name: String, detector: PhotoDetector): Map<String, Any> {
         val bitmap = decodePhoto(uri)
         try {
             return runPhotoDiagnostics(bitmap, detector) + ("fileName" to name)
@@ -262,7 +264,7 @@ class MainActivity : FlutterActivity() {
     }
 
 
-    private fun runDiagnosticsBatch(uris: List<Uri>, detector: PhotoDiagnosticsDetector): Map<String, Any> {
+    private fun runDiagnosticsBatch(uris: List<Uri>, detector: PhotoDetector): Map<String, Any> {
         val photos = mutableListOf<Map<String, Any>>()
         val failures = mutableListOf<Map<String, Any>>()
         uris.forEachIndexed { index, uri ->
@@ -277,50 +279,45 @@ class MainActivity : FlutterActivity() {
         return mapOf("photos" to photos, "failures" to failures)
     }
 
-    private fun benchmark(uri: Uri): Map<String, Any> {
+    private fun benchmark(uri: Uri, useYolo: Boolean): Map<String, Any> {
         val bitmap = decodePhoto(uri)
-        val width = bitmap.width
-        val height = bitmap.height
-        val samples = createBaselineDetector(this).use { detector ->
-            val image = BitmapImageBuilder(bitmap).build()
-            try {
-                repeat(10) { detector.detect(image) }
-                List(50) {
+        try {
+            return PhotoDetector(this, useYolo).use { detector ->
+                repeat(10) { detector.detect(bitmap) }
+                val samples = List(50) {
                     val start = System.nanoTime()
-                    detector.detect(image)
+                    detector.detect(bitmap)
                     (System.nanoTime() - start) / 1_000_000.0
                 }
-            } finally {
-                image.close()
+                val sorted = samples.sorted()
+                mapOf(
+                    "model" to detector.model,
+                    "medianMs" to (sorted[24] + sorted[25]) / 2,
+                    "p95Ms" to sorted[47],
+                    "samplesMs" to samples,
+                    "warmupRuns" to 10,
+                    "device" to Build.MODEL,
+                    "android" to Build.VERSION.RELEASE,
+                    "width" to bitmap.width,
+                    "height" to bitmap.height,
+                )
             }
+        } finally {
+            bitmap.recycle()
         }
-        val sorted = samples.sorted()
-        return mapOf(
-            "medianMs" to (sorted[24] + sorted[25]) / 2,
-            "p95Ms" to sorted[47],
-            "samplesMs" to samples,
-            "warmupRuns" to 10,
-            "device" to Build.MODEL,
-            "android" to Build.VERSION.RELEASE,
-            "width" to width,
-            "height" to height,
-        )
     }
 
-    private fun analyze(bitmap: Bitmap): Map<String, Any> {
-        assets.open(MODEL).close()
-        val width = bitmap.width
-        val height = bitmap.height
-        val preview = ByteArrayOutputStream().use { stream ->
-            check(bitmap.compress(Bitmap.CompressFormat.JPEG, 88, stream))
-            stream.toByteArray()
-        }
-        val detections = createBaselineDetector(this).use { detector ->
-            val image = BitmapImageBuilder(bitmap).build()
-            try {
-                detector.detect(image).detections().mapNotNull { detection ->
-                    val category = detection.categories().firstOrNull() ?: return@mapNotNull null
-                    val bounds = detection.boundingBox()
+    private fun analyze(bitmap: Bitmap, useYolo: Boolean): Map<String, Any> {
+        try {
+            val width = bitmap.width
+            val height = bitmap.height
+            val preview = ByteArrayOutputStream().use { stream ->
+                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 88, stream))
+                stream.toByteArray()
+            }
+            return PhotoDetector(this, useYolo).use { detector ->
+                val detections = detector.detect(bitmap).mapNotNull { finding ->
+                    val bounds = finding.box
                     val left = (bounds.left.toDouble() / width).coerceIn(0.0, 1.0)
                     val top = (bounds.top.toDouble() / height).coerceIn(0.0, 1.0)
                     val right = (bounds.right.toDouble() / width).coerceIn(0.0, 1.0)
@@ -328,15 +325,17 @@ class MainActivity : FlutterActivity() {
                     if (left >= right || top >= bottom) return@mapNotNull null
                     mapOf(
                         "left" to left, "top" to top, "right" to right, "bottom" to bottom,
-                        "label" to category.categoryName().ifBlank { "Object" },
-                        "score" to category.score().toDouble(),
+                        "label" to finding.label, "score" to finding.score.toDouble(),
                     )
                 }
-            } finally {
-                image.close()
+                mapOf(
+                    "model" to detector.model, "width" to width, "height" to height,
+                    "image" to preview, "detections" to detections,
+                )
             }
+        } finally {
+            bitmap.recycle()
         }
-        return mapOf("width" to width, "height" to height, "image" to preview, "detections" to detections)
     }
 
     @Suppress("DEPRECATION")

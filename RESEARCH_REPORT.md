@@ -115,7 +115,28 @@ YOLOv8n used COCO pretrained weights on the Windows CPU. EfficientDet-Lite0 used
 
 The two Android exports used the same photo fingerprint, device, and 30-result limit. At 35% on the original image, EfficientDet-Lite0 matched 9 of 14 people with one false positive. YOLOv8n matched 7 with zero false positives. At 50%, both matched four people. At 35% under strong haze, YOLOv8n matched eight and EfficientDet-Lite0 matched six.
 
-The paired JSON exports contain predictions. Use CSV exports from a full same-device run to compare reported detector times and performance under all conditions. The Colab experiment evaluates custom damaged-building detection on a location-held-out building dataset.
+### Paired Android evaluation on 20 photos
+
+Both detectors analyzed the same 20 photos on a CPH2059 running Android 11, with a 30-result limit across classes per condition. The decoded image fingerprints and condition settings matched. Each model's JSON and CSV agreed on counts and labels across 700 rows covering seven conditions and five thresholds. Both batches completed with zero failed photos.
+
+| Original photos at 35% confidence | Correct detections | False positives | Missed people | Precision | Recall | Median detector time | p95 detector time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| EfficientDet-Lite0 | 49 | 10 | 41 | 83.1% | 54.4% | 177.6 ms | 226.8 ms |
+| YOLOv8n (COCO) | 58 | 6 | 32 | 90.6% | 64.4% | 850.5 ms | 903.2 ms |
+
+| Condition at 35% confidence | EfficientDet correct / false positives | YOLOv8n correct / false positives |
+| --- | ---: | ---: |
+| Original | 49 / 10 | 58 / 6 |
+| Mild low light | 40 / 12 | 58 / 6 |
+| Strong low light | 42 / 9 | 57 / 5 |
+| Mild blur | 42 / 11 | 60 / 3 |
+| Strong blur | 38 / 7 | 49 / 4 |
+| Mild haze | 47 / 9 | 59 / 7 |
+| Strong haze | 42 / 9 | 58 / 3 |
+
+YOLOv8n matched more people and generated fewer false positives in all seven conditions at 35%. Strong blur gave the lowest recall for both models, at 42.2% for EfficientDet-Lite0 and 54.4% for YOLOv8n. On the original images at 50%, YOLOv8n matched 51 people with one false positive, and EfficientDet-Lite0 matched 30 with three false positives.
+
+The original-photo timing summary uses one detector-call sample per photo, with p95 calculated by nearest rank. The five threshold rows for a photo and condition repeat the same timing sample. These timings describe the Photo Diagnostics path on this phone. Live camera frame rate and repeated benchmark latency are separate measurements. The Colab experiment evaluates custom damaged-building detection on a location-held-out building dataset.
 
 ## Follow-up evaluation
 

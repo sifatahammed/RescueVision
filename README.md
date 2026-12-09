@@ -28,9 +28,9 @@ The Android prototype can analyze photos from the camera or gallery using Google
 
 The initial setup and build may need an internet connection. Photo inference runs locally with the bundled model. See [RESEARCH_PLAN.md](RESEARCH_PLAN.md) for the planned evaluation.
 
-## Optional YOLOv8n diagnostics
+## Optional YOLOv8n detector
 
-Local research builds can include the pretrained YOLOv8n COCO detector alongside EfficientDet-Lite0 in **Lab → Photo Diagnostics**. To prepare the optional assets, download the [YOLOv8n checkpoint used for this evaluation](https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.pt). In a Python environment with Ultralytics and ONNX installed, run the following from the repository root with `yolov8n.pt` available locally. See the [Ultralytics export guide](https://docs.ultralytics.com/modes/export/) and [model terms](https://www.ultralytics.com/license) before distributing a build containing the model.
+Local research builds can include the pretrained YOLOv8n COCO detector alongside EfficientDet-Lite0. To prepare the optional assets, download the [YOLOv8n checkpoint used for this evaluation](https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.pt). In a Python environment with Ultralytics and ONNX installed, run the following from the repository root with `yolov8n.pt` available locally. See the [Ultralytics export guide](https://docs.ultralytics.com/modes/export/) and [model terms](https://www.ultralytics.com/license) before distributing a build containing the model.
 
 ```python
 from pathlib import Path
@@ -52,12 +52,12 @@ copyfile(exported, assets / "yolov8n.onnx")
 )
 ```
 
-Rebuild the APK to enable the detector selector. Prediction JSON and diagnostics CSV record the model used. The optional weights are prepared locally.
+Rebuild the APK to enable the **Detector** selector on **Home**, **Detect**, and **Lab**. The selection applies to camera and gallery photo analysis, live detection and frame review, Photo Diagnostics, and photo and live benchmarks. Saved assessments and exports record the model used. EfficientDet-Lite0 is selected by default. The optional weights are prepared locally.
 
 ## Prototype features
 
-- **Offline photo analysis** accepts camera or gallery photos and runs the bundled EfficientDet-Lite0 detector on the device. Image Analysis shows bounding boxes, labels, and confidence scores. Adjust the minimum confidence, hide boxes to inspect the photo, and zoom in or reset the view.
-- **Live detection** runs EfficientDet-Lite0 on rear-camera frames with CameraX. Open **Detect → Start live camera** to see boxes, labels, and confidence scores. Use **Pause** to inspect a frame or adjust **Minimum confidence**. Tap **Analyze this frame** to run photo analysis on the displayed frame and carry the confidence threshold into Image Analysis. From there, add notes or GPS and save the result to History.
+- **Offline photo analysis** accepts camera or gallery photos and runs the selected detector on the device. Image Analysis shows bounding boxes, labels, and confidence scores. Adjust the minimum confidence, hide boxes to inspect the photo, and zoom in or reset the view.
+- **Live detection** runs the selected detector on rear-camera frames with CameraX. Open **Detect → Start live camera** to see boxes, labels, and confidence scores. Use **Pause** to inspect a frame or adjust **Minimum confidence**. Tap **Analyze this frame** to run photo analysis on the displayed frame and carry the model selection and confidence threshold into Image Analysis. From there, add notes or GPS and save the result to History.
 - **Assessment History** stores photos, detections, notes, and optional GPS coordinates with reported accuracy on the device. Refresh the list, sort by newest or oldest, and reopen or delete saved assessments. Export results as JSON or CSV. Coordinates are included only when **Include GPS in export** is enabled.
 - **Live camera benchmark** runs from the live camera screen. Tap **Run benchmark** for a 3-second warm-up and a 15-second measurement. The countdown shows the current phase and measured frame count. **Cancel benchmark** stops the current run and keeps earlier results. Each completed run reports analyzed FPS, frame count, and median and 95th-percentile detector latency. Analysis is capped at 5 FPS. Use **Copy results** for the latest summary or **Save CSV** for per-frame timings and device details.
 - **Across-run comparison** appears at the bottom of **Session runs** after at least two completed benchmarks in the same live-camera session. Each run lists its start time and analyzed frame size. The **Across runs** line shows the ranges of analyzed FPS, per-run median latency, and per-run p95 latency. Use **Copy session** or **Save CSV** in the session dialog to keep a report with one summary row per run. **Clear session** removes the runs from the screen. Previously exported files remain available.
@@ -119,7 +119,7 @@ The Android app currently runs EfficientDet-Lite0. The custom `best.pt` checkpoi
 
 ## Pilot results
 
-The [Android baseline pilot report](RESEARCH_REPORT.md) documents three live-camera benchmark runs and a three-image person-detection pilot. The [six-image disaster-scene follow-up](RESEARCH_REPORT.md#six-image-disaster-scene-follow-up) reports person precision, recall, and false alarms on the original photos and their simulated variants. On the six originals, the baseline matched 7 of 17 annotated people at 35% confidence. In a paired 20-photo follow-up, increasing the diagnostics limit from 10 to 30 recovered one additional person on the original photos at 35% confidence. Recall increased from 53.3% to 54.4% with 10 false positives in both runs. The [person-detector comparison](RESEARCH_REPORT.md#person-detector-comparison) covers the 20 original photos and a paired Android smoke test.
+The [Android baseline pilot report](RESEARCH_REPORT.md) documents three live-camera benchmark runs and a three-image person-detection pilot. The [six-image disaster-scene follow-up](RESEARCH_REPORT.md#six-image-disaster-scene-follow-up) reports person precision, recall, and false alarms on the original photos and their simulated variants. On the six originals, the baseline matched 7 of 17 annotated people at 35% confidence. In a paired 20-photo follow-up, increasing the diagnostics limit from 10 to 30 recovered one additional person on the original photos at 35% confidence. Recall increased from 53.3% to 54.4% with 10 false positives in both runs. The [person-detector comparison](RESEARCH_REPORT.md#person-detector-comparison) covers the desktop pilot and the paired Android evaluation. On the same phone at 35% confidence, YOLOv8n matched 58 of 90 annotated people on the original photos with six false positives. EfficientDet-Lite0 matched 49 with ten false positives. Median Photo Diagnostics detector time was 850 ms for YOLOv8n and 178 ms for EfficientDet-Lite0.
 
 ## Planned experiments
 

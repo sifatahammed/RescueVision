@@ -33,11 +33,17 @@ private val diagnosticConditions = listOf(
     Condition("Haze · strong", Effect.HAZE, 102f, "RGB 220/225/230 overlay, alpha 102/255"),
 )
 
+internal fun detectorModelName(useYolo: Boolean): String =
+    if (useYolo) "YOLOv8n (COCO)" else "EfficientDet-Lite0"
+
 internal data class PhotoDetection(val label: String, val score: Float, val box: RectF)
 
-internal class PhotoDiagnosticsDetector(context: Context, useYolo: Boolean) : AutoCloseable {
-    val model = if (useYolo) "YOLOv8n (COCO)" else "EfficientDet-Lite0"
-    val maxResults = 30
+internal class PhotoDetector(
+    context: Context,
+    useYolo: Boolean,
+    val maxResults: Int = 10,
+) : AutoCloseable {
+    val model = detectorModelName(useYolo)
     private val yolo = if (useYolo) YoloPhotoDetector(context) else null
     private val baseline = if (useYolo) null else createBaselineDetector(context, maxResults)
 
@@ -60,7 +66,7 @@ internal class PhotoDiagnosticsDetector(context: Context, useYolo: Boolean) : Au
     }
 }
 
-internal fun runPhotoDiagnostics(source: Bitmap, detector: PhotoDiagnosticsDetector): Map<String, Any> {
+internal fun runPhotoDiagnostics(source: Bitmap, detector: PhotoDetector): Map<String, Any> {
     val thresholds = listOf(35, 50, 65, 80, 95)
     val rows = diagnosticConditions.map { condition ->
         val frame = renderCondition(source, condition)

@@ -7,6 +7,57 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rescue_vision/main.dart';
 
 void main() {
+  testWidgets('Selected detector is passed to all detection actions', (
+    tester,
+  ) async {
+    const channel = MethodChannel('rescue_vision/detector');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <String>[];
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'photoDiagnosticsHasYolo') return true;
+      expect(call.arguments, {'model': 'yolov8n'});
+      calls.add(call.method);
+      return null;
+    });
+
+    Future<void> tap(String label) async {
+      final finder = find.text(label);
+      if (finder.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(
+          finder,
+          150,
+          scrollable: find.byType(Scrollable).first,
+        );
+      }
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(const RescueVisionApp());
+    await tester.pumpAndSettle();
+    await tap('Detector · EfficientDet-Lite0');
+    await tap('Detector · YOLOv8n (COCO)');
+    await tap('Choose photo');
+    await tap('Take photo');
+    await tap('Detect');
+    await tap('Start live camera');
+    await tap('Lab');
+    await tap('Choose photo and run');
+    await tap('Choose photo for diagnostics');
+    await tap('Choose multiple photos');
+    expect(calls, [
+      'pickAndAnalyze',
+      'captureAndAnalyze',
+      'openLiveDetection',
+      'benchmarkPhoto',
+      'diagnosticPhoto',
+      'diagnosticsBatch',
+    ]);
+  });
+
   testWidgets('Home offers offline photo analysis', (tester) async {
     await tester.pumpWidget(const RescueVisionApp());
     expect(find.text('Rescue Vision'), findsOneWidget);

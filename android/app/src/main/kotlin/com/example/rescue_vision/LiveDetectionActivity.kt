@@ -33,8 +33,6 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
-import com.google.mediapipe.framework.image.BitmapImageBuilder
-import com.google.mediapipe.tasks.vision.objectdetector.ObjectDetector
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
@@ -47,7 +45,9 @@ class LiveDetectionActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private var provider: ProcessCameraProvider? = null
     private var analysisUseCase: ImageAnalysis? = null
-    private var detector: ObjectDetector? = null
+    private var detector: PhotoDetector? = null
+    private val useYolo by lazy { intent.getBooleanExtra(EXTRA_USE_YOLO, false) }
+    private val modelName by lazy { detectorModelName(useYolo) }
     private var lastFrame = -200L
     @Volatile private var stopped = false
     private lateinit var preview: DetectionView
@@ -246,25 +246,25 @@ class LiveDetectionActivity : ComponentActivity() {
                 source, 0, 0, source.width, source.height,
                 Matrix().apply { postRotate(angle.toFloat()) }, true,
             )
-            val engine = detector ?: createBaselineDetector(this).also { detector = it }
-            val display = checkNotNull(upright.copy(Bitmap.Config.ARGB_8888, false))
-            val input = BitmapImageBuilder(upright).build()
-            var detectorMs: Double
-            val detections = try {
+            val detectorMs: Double
+            val detections: List<LiveBox>
+            val display: Bitmap
+            try {
+                val engine = detector ?: PhotoDetector(this, useYolo).also { detector = it }
                 val timer = System.nanoTime()
-                val inference = engine.detect(input)
+                val inference = engine.detect(upright)
                 detectorMs = (System.nanoTime() - timer) / 1_000_000.0
-                inference.detections().mapNotNull { finding ->
-                    val category = finding.categories().firstOrNull() ?: return@mapNotNull null
-                    LiveBox(RectF(finding.boundingBox()), category.categoryName(),
-                        category.score())
-                }
+                detections = inference.map { LiveBox(RectF(it.box), it.label, it.score) }
+                display = checkNotNull(upright.copy(Bitmap.Config.ARGB_8888, false))
             } finally {
-                input.close()
+                if (upright !== source) upright.recycle()
+                source.recycle()
             }
             runOnUiThread {
-                if (stopped || isFinishing) return@runOnUiThread
-                if (savingFrame || paused) return@runOnUiThread
+                if (stopped || isFinishing || savingFrame || paused) {
+                    display.recycle()
+                    return@runOnUiThread
+                }
                 preview.show(display, detections)
                 recordBenchmarkFrame(now, SystemClock.elapsedRealtime(), detectorMs)
                 updateControls()
@@ -330,12 +330,12 @@ class LiveDetectionActivity : ComponentActivity() {
         val frame = preview.currentFrame
         sessionRuns.add(LiveBenchmarkRun(benchmarkStartedAtEpochMs, frame?.width, frame?.height, fps, count, median, p95))
         benchmarkStatus.text = "Run ${sessionRuns.size} · $display"
-        benchmarkSummary = "Rescue Vision live benchmark · EfficientDet-Lite0 (CPU)\n" +
+        benchmarkSummary = "Rescue Vision live benchmark · $modelName (CPU)\n" +
             "${Build.MODEL} · Android ${Build.VERSION.RELEASE}\n" +
             "3-second warm-up · 15-second run · live processing capped at 5 FPS\n" +
             (frame?.let { "${it.width} × ${it.height} analyzed pixels\n" } ?: "") + display
         val details = listOf(
-            benchmarkStartedAtEpochMs, "EfficientDet-Lite0", "CPU", Build.MODEL,
+            benchmarkStartedAtEpochMs, modelName, "CPU", Build.MODEL,
             Build.VERSION.RELEASE, frame?.width, frame?.height,
             BENCHMARK_WARMUP_MS, BENCHMARK_DURATION_MS, 5, count, fps, median, p95,
         )
@@ -374,7 +374,7 @@ class LiveDetectionActivity : ComponentActivity() {
     private fun showRunHistory() {
         if (sessionRuns.isEmpty()) return
         val report = buildString {
-            appendLine("EfficientDet-Lite0 (CPU)")
+            appendLine("$modelName (CPU)")
             appendLine("${Build.MODEL} · Android ${Build.VERSION.RELEASE}")
             appendLine("3-second warm-up · 15-second measurement · 5 FPS cap")
             appendLine()
@@ -448,7 +448,7 @@ class LiveDetectionActivity : ComponentActivity() {
         appendLine("run,measurement_start_epoch_ms,model,delegate,device,android,width,height,warmup_ms,duration_ms,fps_cap,frames,analyzed_fps,median_detector_ms,p95_detector_ms")
         sessionRuns.forEachIndexed { index, run ->
             appendLine(csvRow(listOf(
-                index + 1, run.startEpochMs, "EfficientDet-Lite0", "CPU",
+                index + 1, run.startEpochMs, modelName, "CPU",
                 Build.MODEL, Build.VERSION.RELEASE, run.width, run.height,
                 BENCHMARK_WARMUP_MS, BENCHMARK_DURATION_MS, 5,
                 run.frames, run.fps, run.median, run.p95,
@@ -505,7 +505,9 @@ class LiveDetectionActivity : ComponentActivity() {
                 if (stopped || isFinishing) return@runOnUiThread
                 written.fold(
                     onSuccess = {
-                        setResult(RESULT_OK, Intent().putExtra(EXTRA_THRESHOLD, minimumConfidence / 100.0))
+                        setResult(RESULT_OK, Intent()
+                            .putExtra(EXTRA_THRESHOLD, minimumConfidence / 100.0)
+                            .putExtra(EXTRA_USE_YOLO, useYolo))
                         finish()
                     },
                     onFailure = { error ->
@@ -553,6 +555,7 @@ class LiveDetectionActivity : ComponentActivity() {
         private const val BENCHMARK_WARMUP_MS = 3_000L
         private const val BENCHMARK_DURATION_MS = 15_000L
         const val EXTRA_CAPTURE_PATH = "liveCapturePath"
+        const val EXTRA_USE_YOLO = "useYolo"
         const val EXTRA_THRESHOLD = "liveThreshold"
     }
 }

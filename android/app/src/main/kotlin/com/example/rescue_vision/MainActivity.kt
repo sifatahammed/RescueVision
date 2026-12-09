@@ -283,11 +283,13 @@ class MainActivity : FlutterActivity() {
         val bitmap = decodePhoto(uri)
         try {
             return PhotoDetector(this, useYolo).use { detector ->
-                repeat(10) { detector.detect(bitmap) }
-                val samples = List(50) {
-                    val start = System.nanoTime()
-                    detector.detect(bitmap)
-                    (System.nanoTime() - start) / 1_000_000.0
+                val samples = detector.withInput(bitmap) { detect ->
+                    repeat(10) { detect() }
+                    List(50) {
+                        val start = System.nanoTime()
+                        detect()
+                        (System.nanoTime() - start) / 1_000_000.0
+                    }
                 }
                 val sorted = samples.sorted()
                 mapOf(

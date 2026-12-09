@@ -47,16 +47,32 @@ internal class PhotoDetector(
     private val yolo = if (useYolo) YoloPhotoDetector(context) else null
     private val baseline = if (useYolo) null else createBaselineDetector(context, maxResults)
 
-    fun detect(source: Bitmap): List<PhotoDetection> {
-        yolo?.let { return it.detect(source, maxResults) }
-        val image = BitmapImageBuilder(source).build()
-        return try {
-            checkNotNull(baseline).detect(image).detections().mapNotNull { detection ->
-                val category = detection.categories().firstOrNull() ?: return@mapNotNull null
-                PhotoDetection(category.categoryName().ifBlank { "Object" }, category.score(), detection.boundingBox())
+    fun detect(source: Bitmap): List<PhotoDetection> =
+        withInput(source) { detect -> detect() }
+
+    fun <T> withInput(source: Bitmap, run: (() -> List<PhotoDetection>) -> T): T {
+        yolo?.let { detector -> return run { detector.detect(source, maxResults) } }
+
+        // Closing a MediaPipe image recycles its bitmap. Keep the caller's bitmap usable.
+        val ownedBitmap = checkNotNull(source.copy(Bitmap.Config.ARGB_8888, false))
+        val image = try {
+            BitmapImageBuilder(ownedBitmap).build()
+        } catch (error: Exception) {
+            ownedBitmap.recycle()
+            throw error
+        }
+        val detector = checkNotNull(baseline)
+        return image.use {
+            run {
+                detector.detect(image).detections().mapNotNull { detection ->
+                    val category = detection.categories().firstOrNull() ?: return@mapNotNull null
+                    PhotoDetection(
+                        category.categoryName().ifBlank { "Object" },
+                        category.score(),
+                        detection.boundingBox(),
+                    )
+                }
             }
-        } finally {
-            image.close()
         }
     }
 

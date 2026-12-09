@@ -65,6 +65,8 @@ Rebuild the APK to enable the **Detector** selector on **Home**, **Detect**, and
 - **Batch photo diagnostics** analyzes up to 20 selected photos on the device. In **Lab → Photo Diagnostics**, tap **Choose multiple photos**, select the files, and review the number analyzed and any failures. **Export batch predictions JSON** saves one named prediction record per successful photo and lists failed files separately. **Export batch diagnostics CSV** saves 35 data rows per successful photo, one per condition and threshold. Single-photo and batch exports include the source filename as `fileName` in JSON or `file_name` in CSV, along with the decoded-pixel fingerprint. Photo Diagnostics displays the latest completed single-photo or batch result with its export buttons. Canceling the picker keeps the previous result visible.
 - **Research Lab** runs 10 warm-up passes and 50 timed detector calls on a selected photo. It reports median and 95th-percentile latency and the fastest-to-slowest range. Export individual timings to CSV or copy the summary to the clipboard. The measurement covers the detector call and excludes photo decoding and screen rendering.
 
+**EfficientDet-Lite0 benchmark fix.** Closing a MediaPipe input recycles its bitmap. The photo benchmark now keeps that input open for all 10 warm-up and 50 timed calls. Live detection gives MediaPipe its own bitmap so the camera frame remains available for the preview.
+
 ## Research question
 
 Can disaster-specific fine-tuning improve a lightweight object detector on disaster imagery while keeping offline inference practical on affordable Android devices? The study also examines how image degradation and confidence thresholds affect missed detections and false alarms.

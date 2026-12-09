@@ -476,11 +476,11 @@ class MainActivity : FlutterActivity() {
 
 private const val MODEL = "efficientdet_lite0.tflite"
 
-internal fun createBaselineDetector(context: Context): ObjectDetector {
+internal fun createBaselineDetector(context: Context, maxResults: Int = 10): ObjectDetector {
     val options = ObjectDetector.ObjectDetectorOptions.builder()
         .setBaseOptions(BaseOptions.builder().setModelAssetPath(MODEL).build())
         .setScoreThreshold(0.35f)
-        .setMaxResults(10)
+        .setMaxResults(maxResults)
         .build()
     return ObjectDetector.createFromOptions(context, options)
 }

@@ -33,8 +33,9 @@ private val diagnosticConditions = listOf(
 )
 
 internal fun runPhotoDiagnostics(context: Context, source: Bitmap): Map<String, Any> {
+    val maxResults = 30
     val thresholds = listOf(35, 50, 65, 80, 95)
-    val rows = createBaselineDetector(context).use { detector ->
+    val rows = createBaselineDetector(context, maxResults).use { detector ->
         diagnosticConditions.map { condition ->
             val image = BitmapImageBuilder(renderCondition(source, condition)).build()
             val start = System.nanoTime()
@@ -84,6 +85,7 @@ internal fun runPhotoDiagnostics(context: Context, source: Bitmap): Map<String, 
         "pixelSha256" to pixelFingerprint(source),
         "device" to Build.MODEL,
         "android" to Build.VERSION.RELEASE,
+        "maxDetectorResults" to maxResults,
         "thresholds" to thresholds,
         "rows" to rows,
     )

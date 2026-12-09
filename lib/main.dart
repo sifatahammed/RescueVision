@@ -797,7 +797,7 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
     'decodedPixelSha256': result['pixelSha256'],
     'boxCoordinates': 'normalized',
     'minimumDetectorConfidence': 0.35,
-    'maxDetectorResults': 10,
+    'maxDetectorResults': result['maxDetectorResults'] ?? 10,
     'thresholdsPercent': result['thresholds'],
     if (result['fileName'] case final String name) 'fileName': name,
     'conditions': [
@@ -901,7 +901,7 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
           metric['meanScore'],
           jsonEncode(Map<String, Object?>.from(metric['labels'] as Map)),
           row['detectorMs'],
-          10,
+          image['maxDetectorResults'] ?? 10,
         ];
       }
     }

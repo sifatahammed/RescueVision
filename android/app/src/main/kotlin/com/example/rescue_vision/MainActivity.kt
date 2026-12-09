@@ -17,6 +17,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Build
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.util.Log
 import androidx.core.content.FileProvider
 import com.google.mediapipe.framework.image.BitmapImageBuilder
@@ -74,7 +75,7 @@ class MainActivity : FlutterActivity() {
                     call.method == "assessmentLocation" -> requestAssessmentLocation(result)
                     call.method == "exportAssessment" -> exportAssessment(call, result)
                     call.method == "assessmentDirectory" -> result.success(noBackupFilesDir.resolve("assessments").path)
-                    call.method !in setOf("pickAndAnalyze", "captureAndAnalyze", "benchmarkPhoto", "diagnosticPhoto") -> result.notImplemented()
+                    call.method !in setOf("pickAndAnalyze", "captureAndAnalyze", "benchmarkPhoto", "diagnosticPhoto", "diagnosticsBatch") -> result.notImplemented()
                     pending != null || pendingExport != null -> result.error("busy", "Another action is already in progress.", null)
                     else -> {
                         val useCamera = call.method == "captureAndAnalyze"
@@ -90,9 +91,11 @@ class MainActivity : FlutterActivity() {
                                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                                     addCategory(Intent.CATEGORY_OPENABLE)
                                     type = "image/*"
+                                    if (call.method == "diagnosticsBatch") putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                                 }, when (call.method) {
                                     "benchmarkPhoto" -> BENCHMARK_PHOTO
                                     "diagnosticPhoto" -> DIAGNOSTIC_PHOTO
+                                    "diagnosticsBatch" -> DIAGNOSTIC_BATCH
                                     else -> PICK_PHOTO
                                 })
                             }
@@ -114,7 +117,7 @@ class MainActivity : FlutterActivity() {
             finishExport(resultCode, data?.data)
             return
         }
-        if (requestCode != PICK_PHOTO && requestCode != TAKE_PHOTO && requestCode != BENCHMARK_PHOTO && requestCode != LIVE_FRAME && requestCode != DIAGNOSTIC_PHOTO) return
+        if (requestCode != PICK_PHOTO && requestCode != TAKE_PHOTO && requestCode != BENCHMARK_PHOTO && requestCode != LIVE_FRAME && requestCode != DIAGNOSTIC_PHOTO && requestCode != DIAGNOSTIC_BATCH) return
         val result = pending ?: return
         val uri = data?.data
         val returnsCameraPhoto = requestCode == TAKE_PHOTO || requestCode == LIVE_FRAME
@@ -124,6 +127,16 @@ class MainActivity : FlutterActivity() {
             photo?.delete()
             pending = null
             result.success(null)
+            return
+        }
+        val batch = if (requestCode == DIAGNOSTIC_BATCH) {
+            val clip = data?.clipData
+            if (clip == null) listOfNotNull(uri)
+            else (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }.distinct()
+        } else emptyList()
+        if (requestCode == DIAGNOSTIC_BATCH && batch.size !in 1..20) {
+            pending = null
+            result.error("batch_size", "Choose between 1 and 20 photos.", null)
             return
         }
         analysis.execute {
@@ -143,13 +156,11 @@ class MainActivity : FlutterActivity() {
                     val threshold = data?.getDoubleExtra(LiveDetectionActivity.EXTRA_THRESHOLD, 0.35) ?: 0.35
                     analyze(decodePhoto(FileProvider.getUriForFile(this, "$packageName.camera", captured))) +
                         ("confidenceThreshold" to threshold.coerceIn(0.35, 1.0))
+                } else if (requestCode == DIAGNOSTIC_BATCH) {
+                    runDiagnosticsBatch(batch)
                 } else if (requestCode == DIAGNOSTIC_PHOTO) {
-                    val bitmap = decodePhoto(uri ?: throw FileNotFoundException("No photo selected."))
-                    try {
-                        runPhotoDiagnostics(this, bitmap)
-                    } finally {
-                        bitmap.recycle()
-                    }
+                    val selected = uri ?: throw FileNotFoundException("No photo selected.")
+                    diagnosePhoto(selected, photoName(selected, "Photo"))
                 } else if (requestCode == BENCHMARK_PHOTO) {
                     benchmark(uri ?: throw FileNotFoundException("No photo selected."))
                 } else {
@@ -224,6 +235,37 @@ class MainActivity : FlutterActivity() {
                 )
             }
         }
+    }
+
+    private fun photoName(uri: Uri, fallback: String): String =
+        runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: fallback
+
+    private fun diagnosePhoto(uri: Uri, name: String): Map<String, Any> {
+        val bitmap = decodePhoto(uri)
+        try {
+            return runPhotoDiagnostics(this, bitmap) + ("fileName" to name)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+
+    private fun runDiagnosticsBatch(uris: List<Uri>): Map<String, Any> {
+        val photos = mutableListOf<Map<String, Any>>()
+        val failures = mutableListOf<Map<String, Any>>()
+        uris.forEachIndexed { index, uri ->
+            val name = photoName(uri, "Photo ${index + 1}")
+            try {
+                photos.add(diagnosePhoto(uri, name))
+            } catch (error: Exception) {
+                Log.w("RescueVision", "Could not analyze a photo in the batch", error)
+                failures.add(mapOf("fileName" to name, "reason" to "Could not analyze photo"))
+            }
+        }
+        return mapOf("photos" to photos, "failures" to failures)
     }
 
     private fun benchmark(uri: Uri): Map<String, Any> {
@@ -427,6 +469,7 @@ class MainActivity : FlutterActivity() {
         const val TAKE_PHOTO = 411
         const val BENCHMARK_PHOTO = 413
         const val DIAGNOSTIC_PHOTO = 417
+        const val DIAGNOSTIC_BATCH = 418
         const val EXPORT_ASSESSMENT = 412
     }
 }

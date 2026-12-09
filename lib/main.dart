@@ -736,6 +736,7 @@ class _PhotoDiagnostics extends StatefulWidget {
 class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
   static const _channel = MethodChannel('rescue_vision/detector');
   Map<Object?, Object?>? _result;
+  Map<Object?, Object?>? _batch;
   bool _busy = false;
   bool _showDelta = false;
   String? _message;
@@ -763,6 +764,149 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
     }
   }
 
+  Future<void> _runBatch() async {
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      final batch = await _channel.invokeMapMethod<Object?, Object?>(
+        'diagnosticsBatch',
+      );
+      if (mounted && batch != null) setState(() => _batch = batch);
+    } on PlatformException catch (error) {
+      if (mounted) {
+        setState(() => _message = error.message ?? 'Batch diagnostics failed.');
+      }
+    } on MissingPluginException {
+      if (mounted) {
+        setState(() => _message = 'Batch diagnostics require Android.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Map<String, Object?> _predictionRecord(Map result) => {
+    'schemaVersion': 1,
+    'model': 'EfficientDet-Lite0',
+    'device': result['device'],
+    'android': result['android'],
+    'imageWidth': result['width'],
+    'imageHeight': result['height'],
+    'decodedPixelSha256': result['pixelSha256'],
+    'boxCoordinates': 'normalized',
+    'minimumDetectorConfidence': 0.35,
+    'maxDetectorResults': 10,
+    'thresholdsPercent': result['thresholds'],
+    if (result['fileName'] case final String name) 'fileName': name,
+    'conditions': [
+      for (final row in (result['rows'] as List).cast<Map>())
+        {
+          'condition': row['condition'],
+          'settings': row['settings'],
+          'detections': row['predictions'],
+        },
+    ],
+  };
+
+  Future<void> _exportBatch(
+    Map<Object?, Object?> batch, {
+    bool csv = false,
+  }) async {
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      final photos = (batch['photos'] as List).cast<Map>();
+      final content = csv
+          ? _diagnosticsCsv(photos)
+          : const JsonEncoder.withIndent('  ').convert({
+              'schemaVersion': 1,
+              'photos': photos.map(_predictionRecord).toList(),
+              'failures': (batch['failures'] as List)
+                  .cast<Map>()
+                  .map((entry) => Map<String, Object?>.from(entry))
+                  .toList(),
+            });
+      final saved = await _channel.invokeMethod<bool>('exportAssessment', {
+        'name':
+            'rescue-vision-batch-${DateTime.now().microsecondsSinceEpoch}.${csv ? 'csv' : 'json'}',
+        'mime': csv ? 'text/csv' : 'application/json',
+        'content': content,
+      });
+      if (mounted && saved == true) {
+        setState(
+          () => _message = csv
+              ? 'Batch diagnostics CSV saved.'
+              : 'Batch predictions JSON saved.',
+        );
+      }
+    } on PlatformException catch (error) {
+      if (mounted) {
+        setState(
+          () => _message = error.message ?? 'Could not save batch predictions.',
+        );
+      }
+    } on MissingPluginException {
+      if (mounted) setState(() => _message = 'Batch export requires Android.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _diagnosticsCsv(Iterable<Map> images) => _encodeCsv([
+    [
+      'file_name',
+      'model',
+      'device',
+      'android',
+      'width',
+      'height',
+      'decoded_pixel_sha256',
+      'condition',
+      'condition_settings',
+      'minimum_confidence_percent',
+      'detection_count',
+      'count_delta_from_original',
+      'mean_detection_confidence',
+      'label_counts_json',
+      'condition_detector_ms',
+      'max_detector_results',
+    ],
+    for (final image in images) ..._diagnosticsCsvRows(image),
+  ]);
+
+  Iterable<List<Object?>> _diagnosticsCsvRows(Map image) sync* {
+    final thresholds = (image['thresholds'] as List).cast<int>();
+    final conditions = (image['rows'] as List).cast<Map>();
+    final original = conditions.first;
+    for (final row in conditions) {
+      for (final (index, threshold) in thresholds.indexed) {
+        final metric = _metric(row, index);
+        yield [
+          image['fileName'],
+          'EfficientDet-Lite0',
+          image['device'],
+          image['android'],
+          image['width'],
+          image['height'],
+          image['pixelSha256'],
+          row['condition'],
+          row['settings'],
+          threshold,
+          metric['count'],
+          (metric['count'] as int) - (_metric(original, index)['count'] as int),
+          metric['meanScore'],
+          jsonEncode(Map<String, Object?>.from(metric['labels'] as Map)),
+          row['detectorMs'],
+          10,
+        ];
+      }
+    }
+  }
+
   Map _metric(Map row, int index) => (row['metrics'] as List)[index] as Map;
 
   String _labels(Map metric) {
@@ -784,74 +928,10 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
       _message = null;
     });
     try {
-      final thresholds = (result['thresholds'] as List).cast<int>();
-      final conditions = (result['rows'] as List).cast<Map>();
-      final original = conditions.first;
       final content = predictions
-          ? const JsonEncoder.withIndent('  ').convert({
-              'schemaVersion': 1,
-              'model': 'EfficientDet-Lite0',
-              'device': result['device'],
-              'android': result['android'],
-              'imageWidth': result['width'],
-              'imageHeight': result['height'],
-              'decodedPixelSha256': result['pixelSha256'],
-              'boxCoordinates': 'normalized',
-              'minimumDetectorConfidence': 0.35,
-              'maxDetectorResults': 10,
-              'thresholdsPercent': thresholds,
-              'conditions': [
-                for (final row in conditions)
-                  {
-                    'condition': row['condition'],
-                    'settings': row['settings'],
-                    'detections': row['predictions'],
-                  },
-              ],
-            })
-          : _encodeCsv([
-              [
-                'model',
-                'device',
-                'android',
-                'width',
-                'height',
-                'decoded_pixel_sha256',
-                'condition',
-                'condition_settings',
-                'minimum_confidence_percent',
-                'detection_count',
-                'count_delta_from_original',
-                'mean_detection_confidence',
-                'label_counts_json',
-                'condition_detector_ms',
-                'max_detector_results',
-              ],
-              for (final row in conditions)
-                for (final (index, threshold) in thresholds.indexed)
-                  [
-                    'EfficientDet-Lite0',
-                    result['device'],
-                    result['android'],
-                    result['width'],
-                    result['height'],
-                    result['pixelSha256'],
-                    row['condition'],
-                    row['settings'],
-                    threshold,
-                    _metric(row, index)['count'],
-                    (_metric(row, index)['count'] as int) -
-                        (_metric(original, index)['count'] as int),
-                    _metric(row, index)['meanScore'],
-                    jsonEncode(
-                      Map<String, Object?>.from(
-                        _metric(row, index)['labels'] as Map,
-                      ),
-                    ),
-                    row['detectorMs'],
-                    10,
-                  ],
-            ]);
+          ? const JsonEncoder.withIndent('  ')
+                .convert(_predictionRecord(result))
+          : _diagnosticsCsv([result]);
       final saved = await _channel.invokeMethod<bool>('exportAssessment', {
         'name':
             'rescue-vision-diagnostics-${DateTime.now().microsecondsSinceEpoch}.${predictions ? 'json' : 'csv'}',
@@ -958,6 +1038,32 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
           icon: const Icon(Icons.analytics_outlined),
           label: const Text('Choose photo for diagnostics'),
         ),
+        OutlinedButton.icon(
+          onPressed: _busy ? null : _runBatch,
+          icon: const Icon(Icons.photo_library_outlined),
+          label: const Text('Choose multiple photos'),
+        ),
+        if (_batch case final batch?) ...[
+          Text(
+            "${(batch['photos'] as List).length} analyzed · ${(batch['failures'] as List).length} failed",
+          ),
+          for (final failure in (batch['failures'] as List).cast<Map>())
+            Text("${failure['fileName']}: ${failure['reason']}"),
+          FilledButton.icon(
+            onPressed: _busy || (batch['photos'] as List).isEmpty
+                ? null
+                : () => _exportBatch(batch),
+            icon: const Icon(Icons.data_object),
+            label: const Text('Export batch predictions JSON'),
+          ),
+          OutlinedButton.icon(
+            onPressed: _busy || (batch['photos'] as List).isEmpty
+                ? null
+                : () => _exportBatch(batch, csv: true),
+            icon: const Icon(Icons.download_outlined),
+            label: const Text('Export batch diagnostics CSV'),
+          ),
+        ],
         if (_busy) const LinearProgressIndicator(),
         if (_message case final message?) Text(message),
         if (result != null) ...[

@@ -152,6 +152,7 @@ void main() {
             'width': 640,
             'height': 480,
             'pixelSha256': 'sample-image',
+            'fileName': 'D01.jpg',
             'thresholds': [35, 50, 65, 80, 95],
             'rows': [
               for (final (index, condition) in conditions.indexed)
@@ -213,6 +214,8 @@ void main() {
 
     final lines = const LineSplitter().convert(exported!);
     expect(lines, hasLength(36));
+    expect(lines.first, startsWith('"file_name"'));
+    expect(lines.last, startsWith('"D01.jpg"'));
     expect(lines.first, contains('count_delta_from_original'));
     expect(lines.last, contains('"Haze · strong"'));
     expect(lines.last, contains('"95","2","-6"'));
@@ -220,6 +223,7 @@ void main() {
     await tapVisible('Export predictions JSON');
     final data = jsonDecode(exported!) as Map<String, dynamic>;
     expect(data['decodedPixelSha256'], 'sample-image');
+    expect(data['fileName'], 'D01.jpg');
     expect(data['boxCoordinates'], 'normalized');
     expect(data['minimumDetectorConfidence'], 0.35);
     final exportedConditions = data['conditions'] as List;

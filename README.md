@@ -123,6 +123,8 @@ The Android app currently runs EfficientDet-Lite0. The custom `best.pt` checkpoi
 
 The [Android baseline pilot report](RESEARCH_REPORT.md) documents three live-camera benchmark runs and a three-image person-detection pilot. The [six-image disaster-scene follow-up](RESEARCH_REPORT.md#six-image-disaster-scene-follow-up) reports person precision, recall, and false alarms on the original photos and their simulated variants. On the six originals, the baseline matched 7 of 17 annotated people at 35% confidence. In a paired 20-photo follow-up, increasing the diagnostics limit from 10 to 30 recovered one additional person on the original photos at 35% confidence. Recall increased from 53.3% to 54.4% with 10 false positives in both runs. The [person-detector comparison](RESEARCH_REPORT.md#person-detector-comparison) covers the desktop pilot and the paired Android evaluation. On the same phone at 35% confidence, YOLOv8n matched 58 of 90 annotated people on the original photos with six false positives. EfficientDet-Lite0 matched 49 with ten false positives. Median Photo Diagnostics detector time was 850 ms for YOLOv8n and 178 ms for EfficientDet-Lite0.
 
+In the [live-camera benchmark comparison](RESEARCH_REPORT.md#live-camera-benchmark-comparison), EfficientDet-Lite0 processed 4.6 FPS and YOLOv8n processed 0.8 FPS on the same Android phone. Each model ran once on a different day.
+
 ## Planned experiments
 
 | Experiment | Design and measurements |

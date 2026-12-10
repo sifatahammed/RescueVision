@@ -138,6 +138,17 @@ YOLOv8n matched more people and generated fewer false positives in all seven con
 
 The original-photo timing summary uses one detector-call sample per photo, with p95 calculated by nearest rank. The five threshold rows for a photo and condition repeat the same timing sample. These timings describe the Photo Diagnostics path on this phone. Live camera frame rate and repeated benchmark latency are separate measurements. The Colab experiment evaluates custom damaged-building detection on a location-held-out building dataset.
 
+## Live camera benchmark comparison
+
+Each detector completed one live-camera benchmark on the CPH2059 running Android 11. Both exports report CPU execution, 480 × 640 analyzed frames, a 3-second warm-up, a 15-second measurement window, and a 5 FPS analysis cap. The YOLOv8n run was recorded on December 9, 2026, and the EfficientDet-Lite0 run on December 10, 2026 (Dhaka time).
+
+| Detector | Analyzed frames | Analyzed FPS | Median detector time | p95 detector time |
+| --- | ---: | ---: | ---: | ---: |
+| EfficientDet-Lite0 | 69 | 4.6 | 177.3 ms | 207.8 ms |
+| YOLOv8n (COCO) | 12 | 0.8 | 1,085.2 ms | 1,155.9 ms |
+
+Frame counts, FPS, medians, and nearest-rank p95 values were recalculated from the per-frame CSV rows and agreed with the app summaries. EfficientDet-Lite0 processed 5.75 times as many frames per second in these runs. The exports do not establish matching scenes, phone temperatures, or app build revisions. Treat this result as an initial same-device comparison. Repeat both models in alternating order on the same scene and app build to estimate run-to-run variation.
+
 ## Follow-up evaluation
 
 1. Assemble ground-level disaster images with recorded origins and permissions. Include scenes with multiple people, partially occluded or distant people, and scenes without people. Keep personal images and restricted material outside the public repository.

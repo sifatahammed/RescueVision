@@ -149,6 +149,21 @@ Each detector completed one live-camera benchmark on the CPH2059 running Android
 
 Frame counts, FPS, medians, and nearest-rank p95 values were recalculated from the per-frame CSV rows and agreed with the app summaries. EfficientDet-Lite0 processed 5.75 times as many frames per second in these runs. The exports do not establish matching scenes, phone temperatures, or app build revisions. Treat this result as an initial same-device comparison. Repeat both models in alternating order on the same scene and app build to estimate run-to-run variation.
 
+### Three-run live camera follow-up
+
+On December 11, 2026 (Dhaka time), each detector completed three runs on the same CPH2059 (Android 11). All six exports reported CPU execution, 480 × 640 analyzed frames, a 3-second warm-up, a 15-second measurement, and a 5 FPS cap. Frame counts, FPS, medians, and nearest-rank p95 values were checked against the per-frame CSV rows.
+
+| Detector | Run | Frames analyzed | FPS | Median detector time | p95 detector time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| EfficientDet-Lite0 | 1 | 66 | 4.40 | 199.2 ms | 234.9 ms |
+| EfficientDet-Lite0 | 2 | 70 | 4.67 | 182.5 ms | 198.0 ms |
+| EfficientDet-Lite0 | 3 | 67 | 4.47 | 177.8 ms | 215.6 ms |
+| YOLOv8n (COCO) | 1 | 19 | 1.27 | 742.1 ms | 793.3 ms |
+| YOLOv8n (COCO) | 2 | 17 | 1.13 | 830.4 ms | 844.0 ms |
+| YOLOv8n (COCO) | 3 | 17 | 1.13 | 826.5 ms | 847.5 ms |
+
+EfficientDet-Lite0 analyzed 203 frames across its three runs (4.51 FPS), and YOLOv8n analyzed 53 (1.18 FPS). EfficientDet-Lite0 had 3.83 times the observed throughput. The timestamps show that the runs were grouped by model. All three EfficientDet-Lite0 runs came first, followed by all three YOLOv8n runs. Because model and test order varied together, the comparison cannot isolate any order or phone-temperature effects.
+
 ## Follow-up evaluation
 
 1. Assemble ground-level disaster images with recorded origins and permissions. Include scenes with multiple people, partially occluded or distant people, and scenes without people. Keep personal images and restricted material outside the public repository.

@@ -164,6 +164,17 @@ On December 11, 2026 (Dhaka time), each detector completed three runs on the sam
 
 EfficientDet-Lite0 analyzed 203 frames across its three runs (4.51 FPS), and YOLOv8n analyzed 53 (1.18 FPS). EfficientDet-Lite0 had 3.83 times the observed throughput. The timestamps show that the runs were grouped by model. All three EfficientDet-Lite0 runs came first, followed by all three YOLOv8n runs. Because model and test order varied together, the comparison cannot isolate any order or phone-temperature effects.
 
+### Reversed-order live camera check
+
+On December 12, 2026 (Dhaka time), YOLOv8n ran first and EfficientDet-Lite0 ran second, approximately 46.5 seconds apart by measurement start time. Both exports reported the same CPH2059 (Android 11), CPU execution, 480 × 640 analyzed frames, a 3-second warm-up, a 15-second measurement window, and a 5 FPS cap. Frame counts, rates, medians, and nearest-rank p95 values were verified from the per-frame CSV rows.
+
+| Run order | Detector | Frames analyzed | FPS | Median detector time | p95 detector time |
+| --- | --- | ---: | ---: | ---: | ---: |
+| First | YOLOv8n (COCO) | 18 | 1.20 | 758.7 ms | 838.8 ms |
+| Second | EfficientDet-Lite0 | 66 | 4.40 | 202.5 ms | 238.8 ms |
+
+EfficientDet-Lite0 processed 3.67 times as many frames per second in this pair, close to the 3.83 times observed in the earlier grouped runs. The gap persisted with YOLOv8n running first. One reversed-order pair leaves the size of any order or temperature effect uncertain. These runs are reported separately from the six-run comparison.
+
 ## Follow-up evaluation
 
 1. Assemble ground-level disaster images with recorded origins and permissions. Include scenes with multiple people, partially occluded or distant people, and scenes without people. Keep personal images and restricted material outside the public repository.

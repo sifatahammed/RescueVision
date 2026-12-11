@@ -42,10 +42,11 @@ internal class PhotoDetector(
     context: Context,
     useYolo: Boolean,
     val maxResults: Int = 10,
+    building: Boolean = false,
 ) : AutoCloseable {
-    val model = detectorModelName(useYolo)
-    private val yolo = if (useYolo) YoloPhotoDetector(context) else null
-    private val baseline = if (useYolo) null else createBaselineDetector(context, maxResults)
+    val model = if (building) "YOLOv8n (Damaged building smoke test)" else detectorModelName(useYolo)
+    private val yolo = if (useYolo || building) YoloPhotoDetector(context, building) else null
+    private val baseline = if (useYolo || building) null else createBaselineDetector(context, maxResults)
 
     fun detect(source: Bitmap): List<PhotoDetection> =
         withInput(source) { detect -> detect() }

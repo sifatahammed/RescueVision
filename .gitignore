@@ -72,3 +72,5 @@ AGENTS.md
 # Optional locally exported YOLO model assets
 /android/app/src/main/assets/yolov8n.onnx
 /android/app/src/main/assets/yolov8n-labels.txt
+
+/android/app/src/main/assets/yolov8n-building-smoke.onnx

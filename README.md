@@ -54,6 +54,12 @@ copyfile(exported, assets / "yolov8n.onnx")
 
 Rebuild the APK to enable the **Detector** selector on **Home**, **Detect**, and **Lab**. The selection applies to camera and gallery photo analysis, live detection and frame review, Photo Diagnostics, and photo and live benchmarks. Saved assessments and exports record the model used. EfficientDet-Lite0 is selected by default. The optional weights are prepared locally.
 
+## Optional damaged-building detector
+
+For a local integration test, export a one-class YOLOv8n checkpoint to ONNX with a fixed 320 × 320 RGB input, opset 17, and embedded NMS disabled. The expected raw output shape is `[1, 5, 2100]`. Place the export at `android/app/src/main/assets/yolov8n-building-smoke.onnx` and rebuild the APK. The model file is prepared locally.
+
+In **Lab → Photo Diagnostics**, turn on **Damaged-building detector**, then select one or more photos. Exports identify the smoke-test model and use the label `visibly_damaged_building`. The switch appears when the model asset is bundled. See the [local building-detector smoke test](RESEARCH_REPORT.md#local-damaged-building-detector-smoke-test) for what was verified.
+
 ## Prototype features
 
 - **Offline photo analysis** accepts camera or gallery photos and runs the selected detector on the device. Image Analysis shows bounding boxes, labels, and confidence scores. Adjust the minimum confidence, hide boxes to inspect the photo, and zoom in or reset the view.

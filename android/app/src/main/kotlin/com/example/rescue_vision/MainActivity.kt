@@ -36,6 +36,7 @@ class MainActivity : FlutterActivity() {
     private val analysis = Executors.newSingleThreadExecutor()
     private var pending: MethodChannel.Result? = null
     private var pendingYolo = false
+    private var pendingBuilding = false
     private var cameraPhoto: File? = null
     private var pendingExport: Pair<MethodChannel.Result, String>? = null
 
@@ -73,6 +74,8 @@ class MainActivity : FlutterActivity() {
                             result.error("live_camera", "Could not open live detection.", null)
                         }
                     }
+                    call.method == "photoDiagnosticsHasBuilding" ->
+                        result.success(YoloPhotoDetector.BUILDING_ASSET in assets.list("").orEmpty())
                     call.method == "photoDiagnosticsHasYolo" -> {
                         val models = assets.list("").orEmpty()
                         result.success("yolov8n.onnx" in models && "yolov8n-labels.txt" in models)
@@ -86,6 +89,8 @@ class MainActivity : FlutterActivity() {
                         val useCamera = call.method == "captureAndAnalyze"
                         pending = result
                         pendingYolo = call.argument<String>("model") == "yolov8n"
+                        pendingBuilding = call.method in setOf("diagnosticPhoto", "diagnosticsBatch") &&
+                            call.argument<String>("model") == "building"
                         try {
                             if (useCamera) {
                                 if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
@@ -126,7 +131,9 @@ class MainActivity : FlutterActivity() {
         if (requestCode != PICK_PHOTO && requestCode != TAKE_PHOTO && requestCode != BENCHMARK_PHOTO && requestCode != LIVE_FRAME && requestCode != DIAGNOSTIC_PHOTO && requestCode != DIAGNOSTIC_BATCH) return
         val result = pending ?: return
         val useYolo = pendingYolo
+        val useBuilding = pendingBuilding
         pendingYolo = false
+        pendingBuilding = false
         val uri = data?.data
         val returnsCameraPhoto = requestCode == TAKE_PHOTO || requestCode == LIVE_FRAME
         val photo = if (returnsCameraPhoto) cameraPhoto else null
@@ -168,10 +175,10 @@ class MainActivity : FlutterActivity() {
                     ) +
                         ("confidenceThreshold" to threshold.coerceIn(0.35, 1.0))
                 } else if (requestCode == DIAGNOSTIC_BATCH) {
-                    PhotoDetector(this, useYolo, maxResults = 30).use { runDiagnosticsBatch(batch, it) }
+                    PhotoDetector(this, useYolo, maxResults = 30, building = useBuilding).use { runDiagnosticsBatch(batch, it) }
                 } else if (requestCode == DIAGNOSTIC_PHOTO) {
                     val selected = uri ?: throw FileNotFoundException("No photo selected.")
-                    PhotoDetector(this, useYolo, maxResults = 30).use { diagnosePhoto(selected, photoName(selected, "Photo"), it) }
+                    PhotoDetector(this, useYolo, maxResults = 30, building = useBuilding).use { diagnosePhoto(selected, photoName(selected, "Photo"), it) }
                 } else if (requestCode == BENCHMARK_PHOTO) {
                     benchmark(uri ?: throw FileNotFoundException("No photo selected."), useYolo)
                 } else {

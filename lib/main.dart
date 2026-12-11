@@ -797,6 +797,20 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
   Map<Object?, Object?>? _batch;
   bool _busy = false;
   bool _showDelta = false;
+  bool _useBuilding = false;
+  late final Future<bool> _hasBuilding = _checkBuildingAsset();
+
+  Future<bool> _checkBuildingAsset() async {
+    try {
+      return await _channel.invokeMethod<bool>('photoDiagnosticsHasBuilding') ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   String? _message;
 
   Future<void> _run() async {
@@ -807,7 +821,7 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
     try {
       final result = await _channel.invokeMapMethod<Object?, Object?>(
         'diagnosticPhoto',
-        {'model': widget.detector},
+        {'model': _useBuilding ? 'building' : widget.detector},
       );
       if (mounted && result != null) {
         setState(() {
@@ -836,7 +850,7 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
     try {
       final batch = await _channel.invokeMapMethod<Object?, Object?>(
         'diagnosticsBatch',
-        {'model': widget.detector},
+        {'model': _useBuilding ? 'building' : widget.detector},
       );
       if (mounted && batch != null) {
         setState(() {
@@ -1103,6 +1117,23 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
           'Compare an original photo with mild and strong simulations of low light, blur, and haze. Each condition requests up to 30 detections.',
         ),
         const SizedBox(height: 8),
+        FutureBuilder<bool>(
+          future: _hasBuilding,
+          builder: (context, snapshot) {
+            if (snapshot.data != true) return const SizedBox.shrink();
+            return SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Damaged-building detector'),
+              subtitle: const Text(
+                'Smoke-test checkpoint · Photo Diagnostics only',
+              ),
+              value: _useBuilding,
+              onChanged: _busy
+                  ? null
+                  : (value) => setState(() => _useBuilding = value),
+            );
+          },
+        ),
         OutlinedButton.icon(
           onPressed: _busy ? null : _run,
           icon: const Icon(Icons.analytics_outlined),

@@ -175,6 +175,16 @@ On December 12, 2026 (Dhaka time), YOLOv8n ran first and EfficientDet-Lite0 ran 
 
 EfficientDet-Lite0 processed 3.67 times as many frames per second in this pair, close to the 3.83 times observed in the earlier grouped runs. The gap persisted with YOLOv8n running first. One reversed-order pair leaves the size of any order or temperature effect uncertain. These runs are reported separately from the six-run comparison.
 
+## Local damaged-building detector smoke test
+
+A 12-image TornadoNet sample was downloaded as individual JPEGs and labels. The one-class conversion preserved the coordinates of 26 damage boxes, remapped their class to zero, and removed seven undamaged-building annotations. Two images had empty labels after conversion. The location-grouped smoke split used six training images, four validation images, and two reserved test images.
+
+YOLOv8n completed one CPU epoch at 320 × 320 using the local pretrained checkpoint. Validation completed and the checkpoint reloaded with the single `visibly_damaged_building` label. This run tested the pipeline. Estimating accuracy requires a larger, independently evaluated set.
+
+The same checkpoint was exported to fixed-shape ONNX at opset 17. On all 12 sample images, PyTorch and ONNX Runtime agreed on class IDs and detection counts under matched settings. The maximum raw confidence difference was approximately 0.000011, and the maximum final box-coordinate difference was 0.005 pixels. Both runtimes reached the 30-result limit on every image in the parity check.
+
+The Android APK built successfully and its bundled model matched the local ONNX export by SHA-256. Widget tests covered single-photo and batch routing to the optional Lab detector. On-phone inference verification is pending.
+
 ## Follow-up evaluation
 
 1. Assemble ground-level disaster images with recorded origins and permissions. Include scenes with multiple people, partially occluded or distant people, and scenes without people. Keep personal images and restricted material outside the public repository.

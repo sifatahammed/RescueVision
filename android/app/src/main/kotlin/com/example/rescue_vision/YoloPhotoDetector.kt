@@ -13,29 +13,34 @@ import java.nio.FloatBuffer
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-internal class YoloPhotoDetector(context: Context) : AutoCloseable {
+internal class YoloPhotoDetector(
+    context: Context,
+    building: Boolean = false,
+) : AutoCloseable {
+    private val inputSize = if (building) 320 else 640
     private val environment = OrtEnvironment.getEnvironment()
-    private val labels = context.assets.open("yolov8n-labels.txt").bufferedReader().use { it.readLines() }
+    private val labels = if (building) listOf("visibly_damaged_building")
+        else context.assets.open("yolov8n-labels.txt").bufferedReader().use { it.readLines() }
     private val session = OrtSession.SessionOptions().use { options ->
         options.setIntraOpNumThreads(2)
-        val model = context.assets.open("yolov8n.onnx").use { it.readBytes() }
+        val model = context.assets.open(if (building) BUILDING_ASSET else "yolov8n.onnx").use { it.readBytes() }
         environment.createSession(model, options)
     }
-    private val pixels = IntArray(SIZE * SIZE)
+    private val pixels = IntArray(inputSize * inputSize)
     private val input = FloatArray(3 * pixels.size)
 
     fun detect(source: Bitmap, maxResults: Int): List<PhotoDetection> {
-        val scale = min(SIZE.toFloat() / source.width, SIZE.toFloat() / source.height)
-        val width = (source.width * scale).roundToInt().coerceIn(1, SIZE)
-        val height = (source.height * scale).roundToInt().coerceIn(1, SIZE)
-        val left = (SIZE - width) / 2
-        val top = (SIZE - height) / 2
-        val padded = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+        val scale = min(inputSize.toFloat() / source.width, inputSize.toFloat() / source.height)
+        val width = (source.width * scale).roundToInt().coerceIn(1, inputSize)
+        val height = (source.height * scale).roundToInt().coerceIn(1, inputSize)
+        val left = (inputSize - width) / 2
+        val top = (inputSize - height) / 2
+        val padded = Bitmap.createBitmap(inputSize, inputSize, Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(padded)
             canvas.drawColor(0xff727272.toInt())
             canvas.drawBitmap(source, null, Rect(left, top, left + width, top + height), Paint(Paint.FILTER_BITMAP_FLAG))
-            padded.getPixels(pixels, 0, SIZE, 0, 0, SIZE, SIZE)
+            padded.getPixels(pixels, 0, inputSize, 0, 0, inputSize, inputSize)
         } finally {
             padded.recycle()
         }
@@ -46,7 +51,7 @@ internal class YoloPhotoDetector(context: Context) : AutoCloseable {
             input[i + pixels.size * 2] = (rgb and 255) / 255f
         }
         val candidates = OnnxTensor.createTensor(
-            environment, FloatBuffer.wrap(input), longArrayOf(1, 3, SIZE.toLong(), SIZE.toLong())
+            environment, FloatBuffer.wrap(input), longArrayOf(1, 3, inputSize.toLong(), inputSize.toLong())
         ).use { tensor ->
             session.run(mapOf("images" to tensor)).use { output ->
                 @Suppress("UNCHECKED_CAST")
@@ -98,7 +103,7 @@ internal class YoloPhotoDetector(context: Context) : AutoCloseable {
         return intersection / (a.width() * a.height() + b.width() * b.height() - intersection)
     }
 
-    private companion object {
-        const val SIZE = 640
+    companion object {
+        const val BUILDING_ASSET = "yolov8n-building-smoke.onnx"
     }
 }

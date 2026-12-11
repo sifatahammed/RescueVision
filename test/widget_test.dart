@@ -16,8 +16,9 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'photoDiagnosticsHasYolo') return true;
-      expect(call.arguments, {'model': 'yolov8n'});
-      calls.add(call.method);
+      if (call.method == 'photoDiagnosticsHasBuilding') return true;
+      final model = (call.arguments as Map)['model'];
+      calls.add('${call.method}:$model');
       return null;
     });
 
@@ -48,13 +49,18 @@ void main() {
     await tap('Choose photo and run');
     await tap('Choose photo for diagnostics');
     await tap('Choose multiple photos');
+    await tap('Damaged-building detector');
+    await tap('Choose photo for diagnostics');
+    await tap('Choose multiple photos');
     expect(calls, [
-      'pickAndAnalyze',
-      'captureAndAnalyze',
-      'openLiveDetection',
-      'benchmarkPhoto',
-      'diagnosticPhoto',
-      'diagnosticsBatch',
+      'pickAndAnalyze:yolov8n',
+      'captureAndAnalyze:yolov8n',
+      'openLiveDetection:yolov8n',
+      'benchmarkPhoto:yolov8n',
+      'diagnosticPhoto:yolov8n',
+      'diagnosticsBatch:yolov8n',
+      'diagnosticPhoto:building',
+      'diagnosticsBatch:building',
     ]);
   });
 

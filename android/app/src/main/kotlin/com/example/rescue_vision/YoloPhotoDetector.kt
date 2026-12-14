@@ -18,6 +18,8 @@ internal class YoloPhotoDetector(
     building: Boolean = false,
 ) : AutoCloseable {
     private val inputSize = if (building) 320 else 640
+    private val confidence = if (building) BUILDING_CONFIDENCE else 0.35f
+    private val nmsIou = if (building) BUILDING_NMS_IOU else 0.70f
     private val environment = OrtEnvironment.getEnvironment()
     private val labels = if (building) listOf("visibly_damaged_building")
         else context.assets.open("yolov8n-labels.txt").bufferedReader().use { it.readLines() }
@@ -64,7 +66,7 @@ internal class YoloPhotoDetector(
                             if (values[index + 4][i] > values[bestClass + 4][i]) bestClass = index
                         }
                         val score = values[bestClass + 4][i]
-                        if (score < 0.35f || !score.isFinite()) continue
+                        if (score < confidence || !score.isFinite()) continue
                         val x = values[0][i]
                         val y = values[1][i]
                         val halfWidth = values[2][i] / 2
@@ -77,7 +79,7 @@ internal class YoloPhotoDetector(
         }
         val kept = mutableListOf<PhotoDetection>()
         for (candidate in candidates.sortedByDescending { it.score }) {
-            if (kept.any { it.label == candidate.label && overlap(it.box, candidate.box) > 0.7f }) continue
+            if (kept.any { it.label == candidate.label && overlap(it.box, candidate.box) > nmsIou }) continue
             kept.add(candidate)
             if (kept.size == maxResults) break
         }
@@ -104,6 +106,8 @@ internal class YoloPhotoDetector(
     }
 
     companion object {
-        const val BUILDING_ASSET = "yolov8n-building-smoke.onnx"
+        const val BUILDING_ASSET = "yolov8n-building-pilot.onnx"
+        const val BUILDING_CONFIDENCE = 0.60f
+        const val BUILDING_NMS_IOU = 0.50f
     }
 }

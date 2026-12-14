@@ -74,3 +74,4 @@ AGENTS.md
 /android/app/src/main/assets/yolov8n-labels.txt
 
 /android/app/src/main/assets/yolov8n-building-smoke.onnx
+/android/app/src/main/assets/yolov8n-building-pilot.onnx

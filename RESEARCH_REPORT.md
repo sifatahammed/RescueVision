@@ -222,6 +222,12 @@ The frozen pilot checkpoint was evaluated on the 40 Monette validation images (6
 
 NMS IoU 0.50 gave the highest validation F1 in this sweep. It removed eight false alarms and lost one correct detection compared with 0.70. Every setting produced four false alarms across four of the six images with no annotated damage. The 0.50 setting is a validation candidate. The held-out benchmark above remains the original evaluation at NMS IoU 0.70.
 
+## Three-epoch Android test build
+
+The frozen three-epoch YOLOv8n building checkpoint was exported locally to ONNX at 320 × 320 with opset 17 and embedded NMS disabled. The optional **Lab → Photo Diagnostics** detector uses a fixed 60% confidence threshold, 0.50 NMS IoU, and a 30-result cap. Prediction JSON records the model name, confidence threshold, and NMS IoU. The APK build passed Flutter analysis and all five widget tests, and the packaged model matched the local ONNX export by SHA-256. A phone run of this build is pending.
+
+The app setting uses the Monette validation candidate. The Dawson Springs and Hartford benchmark above remains the frozen evaluation at 0.70 NMS IoU. The new Android build has no held-out result at 0.50.
+
 ## Follow-up evaluation
 
 1. Assemble ground-level disaster images with recorded origins and permissions. Include scenes with multiple people, partially occluded or distant people, and scenes without people. Keep personal images and restricted material outside the public repository.

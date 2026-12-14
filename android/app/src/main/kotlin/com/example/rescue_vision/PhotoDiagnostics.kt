@@ -40,11 +40,11 @@ internal data class PhotoDetection(val label: String, val score: Float, val box:
 
 internal class PhotoDetector(
     context: Context,
-    useYolo: Boolean,
+    val useYolo: Boolean,
     val maxResults: Int = 10,
-    building: Boolean = false,
+    val building: Boolean = false,
 ) : AutoCloseable {
-    val model = if (building) "YOLOv8n (Damaged building smoke test)" else detectorModelName(useYolo)
+    val model = if (building) "YOLOv8n (Damaged building 3-epoch pilot)" else detectorModelName(useYolo)
     private val yolo = if (useYolo || building) YoloPhotoDetector(context, building) else null
     private val baseline = if (useYolo || building) null else createBaselineDetector(context, maxResults)
 
@@ -84,7 +84,7 @@ internal class PhotoDetector(
 }
 
 internal fun runPhotoDiagnostics(source: Bitmap, detector: PhotoDetector): Map<String, Any> {
-    val thresholds = listOf(35, 50, 65, 80, 95)
+    val thresholds = if (detector.building) listOf(60) else listOf(35, 50, 65, 80, 95)
     val rows = diagnosticConditions.map { condition ->
         val frame = renderCondition(source, condition)
         val start = System.nanoTime()
@@ -128,9 +128,12 @@ internal fun runPhotoDiagnostics(source: Bitmap, detector: PhotoDetector): Map<S
         "android" to Build.VERSION.RELEASE,
         "model" to detector.model,
         "maxDetectorResults" to detector.maxResults,
+        "minimumDetectorConfidence" to if (detector.building) 0.60 else 0.35,
         "thresholds" to thresholds,
         "rows" to rows,
-    )
+    ) + if (detector.building || detector.useYolo) {
+        mapOf("nmsIou" to if (detector.building) 0.50 else 0.70)
+    } else emptyMap()
 }
 
 private fun renderCondition(source: Bitmap, condition: Condition): Bitmap {

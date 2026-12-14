@@ -880,7 +880,8 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
     'imageHeight': result['height'],
     'decodedPixelSha256': result['pixelSha256'],
     'boxCoordinates': 'normalized',
-    'minimumDetectorConfidence': 0.35,
+    'minimumDetectorConfidence': result['minimumDetectorConfidence'] ?? 0.35,
+    if (result['nmsIou'] case final num nmsIou) 'nmsIou': nmsIou,
     'maxDetectorResults': result['maxDetectorResults'] ?? 10,
     'thresholdsPercent': result['thresholds'],
     if (result['fileName'] case final String name) 'fileName': name,
@@ -1053,7 +1054,7 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
       '${result['device']} · Android ${result['android']}',
       '${result['width']} × ${result['height']} decoded pixels',
       'Decoded pixel SHA-256: ${result['pixelSha256']}',
-      'Detection counts (up to 10) at ${thresholds.map((value) => '$value%').join(', ')}:',
+      'Detection counts (up to ${result['maxDetectorResults'] ?? 10}) at ${thresholds.map((value) => '$value%').join(', ')}:',
       for (final row in rows)
         "${row['condition']}: ${(row['metrics'] as List).map((metric) => (metric as Map)['count']).join(', ')}",
     ].join('\n');
@@ -1125,7 +1126,7 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
               contentPadding: EdgeInsets.zero,
               title: const Text('Damaged-building detector'),
               subtitle: const Text(
-                'Smoke-test checkpoint · Photo Diagnostics only',
+                'Three-epoch pilot · 60% confidence · 0.50 NMS IoU',
               ),
               value: _useBuilding,
               onChanged: _busy
@@ -1186,7 +1187,9 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
           ),
           _table(result),
           ExpansionTile(
-            title: const Text('Condition details at 35%'),
+            title: Text(
+              "Condition details at ${(result['thresholds'] as List).first}%",
+            ),
             children: [
               for (final row in (result['rows'] as List).cast<Map>())
                 ListTile(

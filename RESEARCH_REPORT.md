@@ -224,7 +224,18 @@ NMS IoU 0.50 gave the highest validation F1 in this sweep. It removed eight fals
 
 ## Three-epoch Android test build
 
-The frozen three-epoch YOLOv8n building checkpoint was exported locally to ONNX at 320 × 320 with opset 17 and embedded NMS disabled. The optional **Lab → Photo Diagnostics** detector uses a fixed 60% confidence threshold, 0.50 NMS IoU, and a 30-result cap. Prediction JSON records the model name, confidence threshold, and NMS IoU. The APK build passed Flutter analysis and all five widget tests, and the packaged model matched the local ONNX export by SHA-256. A phone run of this build is pending.
+The frozen three-epoch YOLOv8n building checkpoint was exported locally to ONNX at 320 × 320 with opset 17 and embedded NMS disabled. The optional **Lab → Photo Diagnostics** detector uses a fixed 60% confidence threshold, 0.50 NMS IoU, and a 30-result cap. Prediction JSON records the model name, confidence threshold, and NMS IoU. The APK build passed Flutter analysis and all five widget tests, and the packaged model matched the local ONNX export by SHA-256.
+
+Phone exports from the CPH2059 running Android 11 confirmed the three-epoch model, 60% confidence, and 0.50 NMS IoU. Both photos completed all seven diagnostic conditions.
+
+| Original phone test photo | Reference buildings | Correct detections | False alarms | Misses |
+| --- | ---: | ---: | ---: | ---: |
+| `TN05-val-mayfield.jpg` | 3 | 3 | 0 | 0 |
+| `TN02-test-leachville.jpg` | 0 | 0 | 1 | 0 |
+
+Predictions were matched one to one at IoU ≥ 0.50. The positive photo was part of the three-epoch pilot training split despite its test-pack filename. Strong blur on that photo yielded two correct detections, two false alarms, and one miss. On the negative photo, the original, mild low light, mild blur, and strong blur each yielded one false alarm. Strong low light and both haze conditions yielded zero.
+
+The negative photo's decoded image fingerprint matched the earlier Android smoke test, which returned 30 false alarms on the original and reached its cap. The checkpoint, confidence threshold, and suppression setting changed together, so the two builds cannot isolate the effect of each change. These phone checks verify deployment. The 60-photo PC evaluation remains the held-out benchmark.
 
 The app setting uses the Monette validation candidate. The Dawson Springs and Hartford benchmark above remains the frozen evaluation at 0.70 NMS IoU. The new Android build has no held-out result at 0.50.
 

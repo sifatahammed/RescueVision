@@ -58,7 +58,7 @@ Rebuild the APK to enable the **Detector** selector on **Home**, **Detect**, and
 
 For a local integration test, export a one-class YOLOv8n checkpoint to ONNX with a fixed 320 × 320 RGB input, opset 17, and embedded NMS disabled. The expected raw output shape is `[1, 5, 2100]`. Place the export at `android/app/src/main/assets/yolov8n-building-smoke.onnx` and rebuild the APK. The model file is prepared locally.
 
-In **Lab → Photo Diagnostics**, turn on **Damaged-building detector**, then select one or more photos. Exports identify the smoke-test model and use the label `visibly_damaged_building`. The switch appears when the model asset is bundled. See the [local building-detector smoke test](RESEARCH_REPORT.md#local-damaged-building-detector-smoke-test) for what was verified.
+In **Lab → Photo Diagnostics**, turn on **Damaged-building detector**, then select one or more photos. Exports identify the smoke-test model and use the label `visibly_damaged_building`. The switch appears when the model asset is bundled. The smoke-test checkpoint ran on Android and exported predictions for both sample photos. On the original negative photo, which had zero annotated damaged buildings, it returned 30 false alarms and reached the result cap. See the [building-detector smoke test](RESEARCH_REPORT.md#local-damaged-building-detector-smoke-test).
 
 ## Prototype features
 

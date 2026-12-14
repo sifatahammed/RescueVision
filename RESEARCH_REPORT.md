@@ -183,7 +183,14 @@ YOLOv8n completed one CPU epoch at 320 × 320 using the local pretrained checkpo
 
 The same checkpoint was exported to fixed-shape ONNX at opset 17. On all 12 sample images, PyTorch and ONNX Runtime agreed on class IDs and detection counts under matched settings. The maximum raw confidence difference was approximately 0.000011, and the maximum final box-coordinate difference was 0.005 pixels. Both runtimes reached the 30-result limit on every image in the parity check.
 
-The Android APK built successfully and its bundled model matched the local ONNX export by SHA-256. Widget tests covered single-photo and batch routing to the optional Lab detector. On-phone inference verification is pending.
+The Android APK built successfully and its bundled model matched the local ONNX export by SHA-256. Widget tests covered single-photo and batch routing to the optional Lab detector. Two batch exports from the CPH2059 each processed the same two test photos across seven conditions with zero reported failures. Both identified the model as the YOLOv8n damaged-building smoke-test checkpoint and used only the label `visibly_damaged_building`.
+
+| Original test photo | Annotated damaged buildings | Returned boxes per export |
+| --- | ---: | ---: |
+| `TN01-test-leachville.jpg` | 2 | 30 |
+| `TN02-test-leachville.jpg` | 0 | 30 |
+
+Both originals reached the configured 30-result cap in each export. The 30 boxes on the negative image were false alarms relative to the annotations. The positive image count gives no true-positive count without box matching. This verifies the Android inference and export path. Estimating accuracy requires a trained checkpoint and held-out evaluation.
 
 ## Follow-up evaluation
 

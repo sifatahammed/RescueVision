@@ -64,6 +64,8 @@ In a separate [PC evaluation of the three-epoch pilot checkpoint](RESEARCH_REPOR
 
 On the 40 Monette validation images, [suppression IoU 0.50](RESEARCH_REPORT.md#monette-suppression-validation) eliminated four duplicate detections and reduced total false alarms from 40 to 32, with one additional missed building. It is the validation candidate. The original held-out benchmark used 0.70.
 
+In the [12-photo PC–Android comparison](RESEARCH_REPORT.md#12-photo-pcandroid-comparison), both runs detected the same 2 of 13 annotated damaged buildings and missed the other 11. Android reported eight false alarms and the PC reported nine. Both used 60% confidence and 0.50 NMS IoU.
+
 ## Prototype features
 
 - **Offline photo analysis** accepts camera or gallery photos and runs the selected detector on the device. Image Analysis shows bounding boxes, labels, and confidence scores. Adjust the minimum confidence, hide boxes to inspect the photo, and zoom in or reset the view.

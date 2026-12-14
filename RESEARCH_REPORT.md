@@ -239,6 +239,19 @@ The negative photo's decoded image fingerprint matched the earlier Android smoke
 
 The app setting uses the Monette validation candidate. The Dawson Springs and Hartford benchmark above remains the frozen evaluation at 0.70 NMS IoU. The new Android build has no held-out result at 0.50.
 
+## 12-photo PC–Android comparison
+
+The paired check used 12 original photos selected from the 60-photo held-out set, six each from Dawson Springs and Hartford. Each location contributed four photos with annotated damage and two with no annotated damage. Both runs used the three-epoch ONNX model at 320 × 320, 60% confidence, 0.50 NMS IoU, and a 30-result cap. Predictions were matched to references one to one at IoU ≥ 0.50.
+
+| Runtime | Reference buildings | Correct detections | False alarms | Misses | Precision | Recall |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Android Photo Diagnostics | 13 | 2 | 8 | 11 | 20.0% | 15.4% |
+| PC ONNX Runtime | 13 | 2 | 9 | 11 | 18.2% | 15.4% |
+
+Every Android box had a PC counterpart with IoU of at least 0.86. The match count was ten. The runtimes found the same two reference buildings and missed the same eleven. The PC returned one additional false alarm on RV-HO-01 at 60.14% confidence. Both flagged one of the four photos with no annotated damage.
+
+The paired check shows that the misses reproduced across the two implementations on this subset. The original 60-photo PC benchmark above used 0.70 NMS IoU and retains its original results.
+
 ## Follow-up evaluation
 
 1. Assemble ground-level disaster images with recorded origins and permissions. Include scenes with multiple people, partially occluded or distant people, and scenes without people. Keep personal images and restricted material outside the public repository.

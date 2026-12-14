@@ -62,6 +62,8 @@ In **Lab → Photo Diagnostics**, turn on **Damaged-building detector**, then se
 
 In a separate [PC evaluation of the three-epoch pilot checkpoint](RESEARCH_REPORT.md#held-out-damaged-building-evaluation), the model detected 45 of 107 annotated damaged buildings across 60 held-out photos at 60% confidence. Precision was 46.9% and recall was 42.1%. It returned seven false alarms across four of the nine photos with no annotated damage.
 
+On the 40 Monette validation images, [suppression IoU 0.50](RESEARCH_REPORT.md#monette-suppression-validation) eliminated four duplicate detections and reduced total false alarms from 40 to 32, with one additional missed building. It is the validation candidate. The original held-out benchmark used 0.70.
+
 ## Prototype features
 
 - **Offline photo analysis** accepts camera or gallery photos and runs the selected detector on the device. Image Analysis shows bounding boxes, labels, and confidence scores. Adjust the minimum confidence, hide boxes to inspect the photo, and zoom in or reset the view.

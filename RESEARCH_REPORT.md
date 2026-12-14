@@ -208,6 +208,20 @@ Among the nine images with no annotated damage, four were flagged and accounted 
 
 These pilot results apply to two held-out locations from TornadoNet. The evaluation used the three-epoch checkpoint on the PC. The earlier Android smoke test used a different, one-epoch checkpoint. A comparison against a detector with compatible building labels is still needed to measure the benefit of fine-tuning.
 
+## Monette suppression validation
+
+The frozen pilot checkpoint was evaluated on the 40 Monette validation images (65 reference boxes). The confidence threshold stayed at 60%, reference matching IoU at 0.50, and the result cap at 30. Only the non-maximum suppression (NMS) IoU varied. A lower NMS IoU suppresses overlapping predictions more aggressively. A duplicate is an unmatched prediction with IoU of at least 0.50 against an already matched reference.
+
+| NMS IoU | Correct detections | Duplicate boxes | Total false alarms | Missed buildings | F1 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.70 (original) | 34 | 4 | 40 | 31 | 48.9% |
+| 0.60 | 33 | 0 | 35 | 32 | 49.6% |
+| **0.50 (validation candidate)** | **33** | **0** | **32** | **32** | **50.8%** |
+| 0.40 | 30 | 0 | 30 | 35 | 48.0% |
+| 0.30 | 30 | 0 | 30 | 35 | 48.0% |
+
+NMS IoU 0.50 gave the highest validation F1 in this sweep. It removed eight false alarms and lost one correct detection compared with 0.70. Every setting produced four false alarms across four of the six images with no annotated damage. The 0.50 setting is a validation candidate. The held-out benchmark above remains the original evaluation at NMS IoU 0.70.
+
 ## Follow-up evaluation
 
 1. Assemble ground-level disaster images with recorded origins and permissions. Include scenes with multiple people, partially occluded or distant people, and scenes without people. Keep personal images and restricted material outside the public repository.

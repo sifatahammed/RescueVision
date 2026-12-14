@@ -4,7 +4,7 @@
 
 Rescue Vision is a noncommercial research project investigating whether lightweight computer vision can support visual assessment after disasters when internet connectivity and computing resources are limited. The Android prototype analyzes photos on the device so the assessment workflow can operate offline.
 
-**Project status:** Research prototype in development. The bundled baseline detector supports offline photo analysis. TornadoNet is selected for the first custom detector experiment. Training and formal evaluation are pending.
+**Project status:** Research prototype in development. The bundled baseline detector supports offline photo analysis. A three-epoch TornadoNet CPU pilot completed a location-held-out evaluation. [Held-out results](RESEARCH_REPORT.md#held-out-damaged-building-evaluation).
 
 ## Build and run the offline baseline
 
@@ -59,6 +59,8 @@ Rebuild the APK to enable the **Detector** selector on **Home**, **Detect**, and
 For a local integration test, export a one-class YOLOv8n checkpoint to ONNX with a fixed 320 × 320 RGB input, opset 17, and embedded NMS disabled. The expected raw output shape is `[1, 5, 2100]`. Place the export at `android/app/src/main/assets/yolov8n-building-smoke.onnx` and rebuild the APK. The model file is prepared locally.
 
 In **Lab → Photo Diagnostics**, turn on **Damaged-building detector**, then select one or more photos. Exports identify the smoke-test model and use the label `visibly_damaged_building`. The switch appears when the model asset is bundled. The smoke-test checkpoint ran on Android and exported predictions for both sample photos. On the original negative photo, which had zero annotated damaged buildings, it returned 30 false alarms and reached the result cap. See the [building-detector smoke test](RESEARCH_REPORT.md#local-damaged-building-detector-smoke-test).
+
+In a separate [PC evaluation of the three-epoch pilot checkpoint](RESEARCH_REPORT.md#held-out-damaged-building-evaluation), the model detected 45 of 107 annotated damaged buildings across 60 held-out photos at 60% confidence. Precision was 46.9% and recall was 42.1%. It returned seven false alarms across four of the nine photos with no annotated damage.
 
 ## Prototype features
 

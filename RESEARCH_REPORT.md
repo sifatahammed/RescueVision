@@ -190,7 +190,23 @@ The Android APK built successfully and its bundled model matched the local ONNX 
 | `TN01-test-leachville.jpg` | 2 | 30 |
 | `TN02-test-leachville.jpg` | 0 | 30 |
 
-Both originals reached the configured 30-result cap in each export. The 30 boxes on the negative image were false alarms relative to the annotations. The positive image count gives no true-positive count without box matching. This verifies the Android inference and export path. Estimating accuracy requires a trained checkpoint and held-out evaluation.
+Both originals reached the configured 30-result cap in each export. The 30 boxes on the negative image were false alarms relative to the annotations. The positive image count gives no true-positive count without box matching. This verifies the Android inference and export path. The separate held-out evaluation below uses the three-epoch pilot checkpoint.
+
+## Held-out damaged-building evaluation
+
+YOLOv8n was fine-tuned for three CPU epochs at 320 × 320 on 120 TornadoNet images from five training locations. The 40 Monette validation images were used to select the checkpoint and the 60% confidence threshold. Threshold selection maximized F1 across 19 validation thresholds from 5% to 95%. The checkpoint and split fingerprints were checked before the test. The test used 60 reserved images from Dawson Springs and Hartford, with both locations excluded from training and validation.
+
+Scoring matched predictions to reference boxes one to one in descending confidence order at IoU ≥ 0.50. Inference used NMS IoU 0.70 and a maximum of 30 detections per image. The frozen model ran on the PC without further training.
+
+| Held-out location | Images | Reference boxes | Correct detections | False alarms | Missed buildings | Precision | Recall | F1 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dawson Springs | 40 | 80 | 33 | 33 | 47 | 50.0% | 41.3% | 45.2% |
+| Hartford | 20 | 27 | 12 | 18 | 15 | 40.0% | 44.4% | 42.1% |
+| **Total** | **60** | **107** | **45** | **51** | **62** | **46.9%** | **42.1%** | **44.3%** |
+
+Among the nine images with no annotated damage, four were flagged and accounted for seven of the 51 false alarms. Dawson Springs accounted for five false alarms on three of five negative images. Hartford accounted for two false alarms on one of four negative images.
+
+These pilot results apply to two held-out locations from TornadoNet. The evaluation used the three-epoch checkpoint on the PC. The earlier Android smoke test used a different, one-epoch checkpoint. A comparison against a detector with compatible building labels is still needed to measure the benefit of fine-tuning.
 
 ## Follow-up evaluation
 

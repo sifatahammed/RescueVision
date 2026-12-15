@@ -66,6 +66,8 @@ On the 40 Monette validation images, [suppression IoU 0.50](RESEARCH_REPORT.md#m
 
 In the [12-photo PC–Android comparison](RESEARCH_REPORT.md#12-photo-pcandroid-comparison), both runs detected the same 2 of 13 annotated damaged buildings and missed the other 11. Android reported eight false alarms and the PC reported nine. Both used 60% confidence and 0.50 NMS IoU.
 
+A [PC source-resolution simulation](RESEARCH_REPORT.md#12-photo-source-resolution-simulation) on the same 12 originals found two correct detections at the original resolution and one at each tested long-edge cap (640, 320, and 160 px). The model input stayed at 320 × 320.
+
 ## Prototype features
 
 - **Offline photo analysis** accepts camera or gallery photos and runs the selected detector on the device. Image Analysis shows bounding boxes, labels, and confidence scores. Adjust the minimum confidence, hide boxes to inspect the photo, and zoom in or reset the view.

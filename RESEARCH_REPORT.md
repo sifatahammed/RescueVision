@@ -252,6 +252,19 @@ Every Android box had a PC counterpart with IoU of at least 0.86. The match coun
 
 The paired check shows that the misses reproduced across the two implementations on this subset. The original 60-photo PC benchmark above used 0.70 NMS IoU and retains its original results.
 
+## 12-photo source-resolution simulation
+
+The same 12 original photos from Dawson Springs and Hartford were rerun on the PC with the three-epoch ONNX model. Each resized variant preserved aspect ratio and used area interpolation to cap the source image’s long edge before model preprocessing. The model input stayed at 320 × 320, with 60% confidence, 0.50 NMS IoU, a 30-result cap, and one-to-one reference matching at IoU ≥ 0.50. The original-resolution run reproduced the earlier PC counts on all 12 photos.
+
+| Source photo long-edge cap | Correct detections | False alarms | Missed buildings |
+| --- | ---: | ---: | ---: |
+| Original resolution | 2 | 9 | 11 |
+| 640 px | 1 | 6 | 12 |
+| 320 px | 1 | 6 | 12 |
+| 160 px | 1 | 4 | 12 |
+
+Every downsampled setting produced one fewer correct detection across the 13 reference buildings. Each setting, including the original, produced one false alarm on the four negative photos. This PC simulation changed the resolution of existing files before inference. Measuring the effect of Android camera capture would require a separate capture experiment. The original 60-photo held-out benchmark at 0.70 NMS IoU remains unchanged.
+
 ## Follow-up evaluation
 
 1. Assemble ground-level disaster images with recorded origins and permissions. Include scenes with multiple people, partially occluded or distant people, and scenes without people. Keep personal images and restricted material outside the public repository.

@@ -68,6 +68,8 @@ In the [12-photo PC–Android comparison](RESEARCH_REPORT.md#12-photo-pcandroid-
 
 A [PC source-resolution simulation](RESEARCH_REPORT.md#12-photo-source-resolution-simulation) on the same 12 originals found two correct detections at the original resolution and one at each tested long-edge cap (640, 320, and 160 px). The model input stayed at 320 × 320.
 
+On Monette validation, the 12-epoch model at 28% confidence matched the 50.8% recall of the three-epoch pilot at 60% confidence. Total false alarms fell from 32 to 25, while false alarms on photos with no annotated damage rose from four to seven. Both used NMS IoU 0.50. [Monette training and confidence comparison](RESEARCH_REPORT.md#monette-training-and-confidence-comparison).
+
 ## Prototype features
 
 - **Offline photo analysis** accepts camera or gallery photos and runs the selected detector on the device. Image Analysis shows bounding boxes, labels, and confidence scores. Adjust the minimum confidence, hide boxes to inspect the photo, and zoom in or reset the view.

@@ -265,6 +265,24 @@ The same 12 original photos from Dawson Springs and Hartford were rerun on the P
 
 Every downsampled setting produced one fewer correct detection across the 13 reference buildings. Each setting, including the original, produced one false alarm on the four negative photos. This PC simulation changed the resolution of existing files before inference. Measuring the effect of Android camera capture would require a separate capture experiment. The original 60-photo held-out benchmark at 0.70 NMS IoU remains unchanged.
 
+## Monette training and confidence comparison
+
+Both YOLOv8n runs used the same 120 local training images and pretrained starting weights, with CPU training at 320 × 320, batch size four, and seed 42. Extending training changed the epoch-dependent learning-rate and augmentation schedules. The 12-epoch run took about six minutes, including setup and validation.
+
+Both checkpoints were evaluated on 40 Monette images containing 65 reference boxes. Scoring used 320 × 320 input, NMS IoU 0.50, a 30-result cap, and one-to-one matching at IoU ≥ 0.50. The 12-epoch confidence sweep covered 5% to 95% in one-percentage-point increments.
+
+| Model and confidence | Correct detections | False alarms | Misses | Recall | Precision | F1 | False alarms on negative images |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Three epochs, 60% | 33 | 32 | 32 | 50.8% | 50.8% | 50.8% | 4 |
+| 12 epochs, 60% | 19 | 8 | 46 | 29.2% | 70.4% | 41.3% | 2 |
+| 12 epochs, 28% | 33 | 25 | 32 | 50.8% | 56.9% | 53.7% | 7 |
+| 12 epochs, 23% | 35 | 31 | 30 | 53.8% | 53.0% | 53.4% | 7 |
+| 12 epochs, 20% | 38 | 36 | 27 | 58.5% | 51.4% | 54.7% | 7 |
+
+At 60%, the longer run reduced false alarms by 24 and missed 14 additional buildings. At 28%, it matched baseline recall with seven fewer false alarms overall. At 23%, it achieved the highest recall among settings with at most 32 total false alarms. The highest F1 occurred at 20%. Each of the three lower thresholds flagged four of six negative images, as did the baseline. The lower thresholds produced seven false alarms across those images compared with four for the baseline.
+
+These operating points were selected on Monette validation data. The separate 60-photo evaluation reports the original three-epoch checkpoint at 60% confidence and NMS IoU 0.70.
+
 ## Follow-up evaluation
 
 1. Assemble ground-level disaster images with recorded origins and permissions. Include scenes with multiple people, partially occluded or distant people, and scenes without people. Keep personal images and restricted material outside the public repository.

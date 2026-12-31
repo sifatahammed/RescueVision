@@ -296,6 +296,27 @@ Both phone exports came from the same CPH2059 and used the same decoded fingerpr
 
 The three-epoch model also returned one false alarm under mild low light. The 12-epoch model returned zero boxes across all seven conditions. This single-photo deployment check uses different confidence thresholds for the two checkpoints. A paired batch is needed to estimate their recall and false-alarm trade-off on Android.
 
+## Paired Android building-detector batch
+
+Both Lab models analyzed the same 12 held-out photos from Dawson Springs and Hartford on a CPH2059 running Android 11. The decoded image fingerprints and all seven photo-condition settings matched between exports. The set contained 13 annotated damaged buildings and four photos with no annotated damage. Both models used NMS IoU 0.50 and a 30-result cap. Scoring matched predictions to reference boxes one to one at IoU ≥ 0.50.
+
+| Model on original photos | Correct detections | False alarms | Misses | Precision | Recall | False alarms on negative photos | Negative photos flagged |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Three epochs, 60% confidence | 2 | 8 | 11 | 20.0% | 15.4% | 1 | 1 of 4 |
+| 12 epochs, 28% confidence | 4 | 7 | 9 | 36.4% | 30.8% | 4 | 3 of 4 |
+
+| Image condition | Three-epoch correct / false alarms | 12-epoch correct / false alarms |
+| --- | ---: | ---: |
+| Original | 2 / 8 | 4 / 7 |
+| Mild low light | 1 / 8 | 2 / 5 |
+| Strong low light | 0 / 7 | 2 / 5 |
+| Mild blur | 2 / 5 | 4 / 6 |
+| Strong blur | 1 / 6 | 4 / 5 |
+| Mild haze | 1 / 4 | 4 / 4 |
+| Strong haze | 1 / 2 | 2 / 3 |
+
+The 12-epoch option found more reference buildings in every condition. On the originals, it produced one fewer total false alarm and three more false alarms on negative photos. This comparison measures two configured Lab options on a selected subset. It includes both a checkpoint change and a confidence change. The prediction JSONs supply counts and boxes. A timing comparison requires the diagnostics CSVs.
+
 ## Follow-up evaluation
 
 1. Assemble ground-level disaster images with recorded origins and permissions. Include scenes with multiple people, partially occluded or distant people, and scenes without people. Keep personal images and restricted material outside the public repository.

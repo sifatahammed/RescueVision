@@ -80,6 +80,8 @@ On Monette validation, the 12-epoch model at 28% confidence matched the 50.8% re
 
 In a paired phone check on one held-out Dawson Springs photo, both Lab models missed the two annotated buildings. The three-epoch model returned two false alarms on the original photo. The 12-epoch model returned zero. [Paired phone check](RESEARCH_REPORT.md#two-model-android-phone-check).
 
+In the 12-photo paired Android batch, the 12-epoch option at 28% confidence found four of 13 annotated damaged buildings on the originals. The three-epoch option at 60% confidence found two. Total false alarms fell from eight to seven, while false alarms on the four photos with no annotated damage rose from one to four. [Paired Android batch results](RESEARCH_REPORT.md#paired-android-building-detector-batch).
+
 ## Prototype features
 
 - **Offline photo analysis** accepts camera or gallery photos and runs the selected detector on the device. Image Analysis shows bounding boxes, labels, and confidence scores. Adjust the minimum confidence, hide boxes to inspect the photo, and zoom in or reset the view.

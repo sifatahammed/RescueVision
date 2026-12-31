@@ -91,6 +91,23 @@ In a paired phone check on one held-out Dawson Springs photo, both Lab models mi
 
 In the 12-photo paired Android batch, the 12-epoch option at 28% confidence found four of 13 annotated damaged buildings on the originals. The three-epoch option at 60% confidence found two. Total false alarms fell from eight to seven, while false alarms on the four photos with no annotated damage rose from one to four. Across all 84 matched photo-condition pairs, median detector time was 222.4 ms for the three-epoch option and 208.3 ms for the 12-epoch option. Each model ran one batch at its own confidence threshold. [Paired Android batch results](RESEARCH_REPORT.md#paired-android-building-detector-batch).
 
+### Automated Android check for both Lab models
+
+Prepare both building model assets as described above. Copy the local TornadoNet photo `RV-HO-08-hartford.jpg` into `android/app/src/androidTest/assets/lab-building-fixture.jpg`. Its source path at dataset revision `856aa59f705fe01448e393fe5428bfae28d1858a` is `test/images/Hartford_87303_74085_vPoint_180781_centroid_87303_png.rf.2d86ff92a7a9caf99a98fca862201e8b.jpg`, with SHA-256 `bddcb51ff8bf71d6ece1fe72026af0089bdbd38ddf7fc521bff1308bd18f1ecf`. [TornadoNet dataset](https://huggingface.co/datasets/crumeike/tornadonet-datasets).
+
+From the Android project directory, build the app and test APKs using Gradle, then install both on a USB-debugging-enabled device and run the instrumentation command.
+
+```powershell
+.\gradlew.bat --offline :app:assembleDebug :app:assembleDebugAndroidTest
+adb install -r ../build/app/outputs/apk/debug/app-debug.apk
+adb install -r ../build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w com.example.rescue_vision.test/com.example.rescue_vision.LabDetectorInstrumentation
+```
+
+For a direct offline Gradle build, supply the local SDK root and installed NDK version via `-Pflutter.androidSdkRoot` and `-Pflutter.installedNdkVersions` if Flutter attempts native toolchain provisioning. A passing run prints `PASS: both Lab building models` with instrumentation result code `-1`.
+
+The test runs both models through the native Photo Diagnostics path. It checks for at least one detection on the original fixture for each model and validates returned labels, confidence scores, normalized box coordinates, model IDs, SHA-256 fingerprints, and the configured 0.50 NMS IoU.
+
 ## Prototype features
 
 - **Offline photo analysis** accepts camera or gallery photos and runs the selected detector on the device. Image Analysis shows bounding boxes, labels, and confidence scores. Adjust the minimum confidence, hide boxes to inspect the photo, and zoom in or reset the view.

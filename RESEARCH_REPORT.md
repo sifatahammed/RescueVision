@@ -336,6 +336,12 @@ The Android build records the detector configuration ID and SHA-256 of the bundl
 
 Flutter analysis and all five widget tests passed, including checks for the serialized metadata. The debug APK built offline. On a CPH2059 running Android 11, the JSON and all seven CSV rows for `RV-HO-07-hartford.jpg` agreed on model ID `building-12`, 28% confidence, and 0.50 NMS IoU. Both exports reported SHA-256 `348646249ebe81d876a6f3e37785f1ea435eb5e439457cb871102933e3cd8c6d`, which matched the 12-epoch ONNX asset packaged in the test APK. The benchmark sections above report the settings and fields available in the original exports.
 
+### Native Android detector test
+
+An instrumentation test runs both bundled Lab models on the same local Hartford fixture through the native Photo Diagnostics path. For each model it verifies seven conditions, at least one detection on the original, valid normalized boxes and labels, the confidence threshold, model ID, SHA-256 of the bundled asset, and NMS IoU 0.50. These checks cover Android integration and metadata. Detection accuracy is measured separately against reference annotations.
+
+The debug app and instrumentation APKs built offline. The test APK contained the fixture and declared the runner for the Rescue Vision app. On-device execution is pending. The installed emulator could not boot because hardware acceleration was unavailable.
+
 ## Follow-up evaluation
 
 1. Assemble ground-level disaster images with recorded origins and permissions. Include scenes with multiple people, partially occluded or distant people, and scenes without people. Keep personal images and restricted material outside the public repository.

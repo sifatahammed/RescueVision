@@ -63,8 +63,17 @@ Export each one-class YOLOv8n checkpoint to ONNX with a fixed 320 × 320 RGB inp
 | Three-epoch pilot | `yolov8n-building-pilot.onnx` | 60% | 0.50 |
 | 12-epoch pilot | `yolov8n-building-12-epoch.onnx` | 28% | 0.50 |
 
-Open **Lab → Photo Diagnostics → Diagnostics model** and select one of the bundled models before choosing one or more photos. **Use main detector** uses the model selected at the top of the app. Prediction JSON identifies the checkpoint by its display name, records confidence and NMS IoU, and uses the label `visibly_damaged_building`.
+Open **Lab → Photo Diagnostics → Diagnostics model** and select one of the bundled models before choosing one or more photos. **Use main detector** uses the model selected at the top of the app. Prediction JSON records the confidence threshold and uses the label `visibly_damaged_building`.
 
+Single-photo and batch diagnostics exports include the model display name and the following fields.
+
+| Metadata | JSON field | CSV column |
+| --- | --- | --- |
+| Model ID | `modelId` | `model_id` |
+| Model asset SHA-256 | `modelSha256` | `model_sha256` |
+| Configured NMS IoU | `nmsIou` | `nms_iou` |
+
+The building model IDs are `building` for the three-epoch pilot and `building-12` for the 12-epoch pilot. The SHA-256 identifies the exact bundled model file. EfficientDet-Lite0 leaves the CSV NMS IoU field blank and omits the JSON field.
 
 The earlier one-epoch smoke-test checkpoint ran on Android and exported predictions for both sample photos. On the original negative photo, which had zero annotated damaged buildings, it returned 30 false alarms and reached the result cap. The [three-epoch Android check](RESEARCH_REPORT.md#three-epoch-android-test-build) matched all three annotated buildings in the original positive photo and returned one false alarm on the same original negative photo.
 

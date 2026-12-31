@@ -877,6 +877,8 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
   Map<String, Object?> _predictionRecord(Map result) => {
     'schemaVersion': 1,
     'model': result['model'] ?? 'EfficientDet-Lite0',
+    if (result['modelId'] case final String id) 'modelId': id,
+    if (result['modelSha256'] case final String hash) 'modelSha256': hash,
     'device': result['device'],
     'android': result['android'],
     'imageWidth': result['width'],
@@ -962,6 +964,9 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
       'label_counts_json',
       'condition_detector_ms',
       'max_detector_results',
+      'nms_iou',
+      'model_id',
+      'model_sha256',
     ],
     for (final image in images) ..._diagnosticsCsvRows(image),
   ]);
@@ -990,6 +995,9 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
           jsonEncode(Map<String, Object?>.from(metric['labels'] as Map)),
           row['detectorMs'],
           image['maxDetectorResults'] ?? 10,
+          image['nmsIou'],
+          image['modelId'],
+          image['modelSha256'],
         ];
       }
     }

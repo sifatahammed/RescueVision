@@ -46,6 +46,19 @@ internal class PhotoDetector(
 ) : AutoCloseable {
     val config = buildingModel ?: YoloModelConfig.COCO.takeIf { useYolo }
     val model = config?.displayName ?: detectorModelName(false)
+    val modelId = config?.id ?: "efficientdet"
+    val modelSha256: String by lazy {
+        val digest = MessageDigest.getInstance("SHA-256")
+        context.assets.open(config?.asset ?: BASELINE_MODEL_ASSET).use { stream ->
+            val buffer = ByteArray(8192)
+            var size = stream.read(buffer)
+            while (size != -1) {
+                digest.update(buffer, 0, size)
+                size = stream.read(buffer)
+            }
+        }
+        digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
     private val yolo = config?.let { YoloPhotoDetector(context, it) }
     private val baseline = if (config == null) createBaselineDetector(context, maxResults) else null
 
@@ -129,6 +142,8 @@ internal fun runPhotoDiagnostics(source: Bitmap, detector: PhotoDetector): Map<S
         "device" to Build.MODEL,
         "android" to Build.VERSION.RELEASE,
         "model" to detector.model,
+        "modelId" to detector.modelId,
+        "modelSha256" to detector.modelSha256,
         "maxDetectorResults" to detector.maxResults,
         "minimumDetectorConfidence" to ((detector.config?.confidencePercent ?: 35) / 100.0),
         "thresholds" to thresholds,

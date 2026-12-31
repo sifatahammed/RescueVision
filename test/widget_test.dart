@@ -232,6 +232,10 @@ void main() {
             'width': 640,
             'height': 480,
             'pixelSha256': 'sample-image',
+            'model': 'YOLOv8n (COCO)',
+            'modelId': 'yolov8n',
+            'modelSha256': List.filled(64, 'a').join(),
+            'nmsIou': 0.70,
             'fileName': 'D01.jpg',
             'thresholds': [35, 50, 65, 80, 95],
             'rows': [
@@ -308,12 +312,20 @@ void main() {
     expect(lines.first, startsWith('"file_name"'));
     expect(lines.last, startsWith('"D01.jpg"'));
     expect(lines.first, contains('count_delta_from_original'));
+    expect(lines.first, endsWith('"nms_iou","model_id","model_sha256"'));
+    expect(
+      lines.last,
+      endsWith('"0.7","yolov8n","${List.filled(64, 'a').join()}"'),
+    );
     expect(lines.last, contains('"Haze · strong"'));
     expect(lines.last, contains('"95","2","-6"'));
     expect(find.text('Diagnostics CSV saved.'), findsOneWidget);
     await tapVisible('Export predictions JSON');
     final data = jsonDecode(exported!) as Map<String, dynamic>;
     expect(data['decodedPixelSha256'], 'sample-image');
+    expect(data['modelId'], 'yolov8n');
+    expect(data['modelSha256'], List.filled(64, 'a').join());
+    expect(data['nmsIou'], 0.70);
     expect(data['fileName'], 'D01.jpg');
     expect(data['boxCoordinates'], 'normalized');
     expect(data['minimumDetectorConfidence'], 0.35);

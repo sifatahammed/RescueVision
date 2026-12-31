@@ -315,7 +315,20 @@ Both Lab models analyzed the same 12 held-out photos from Dawson Springs and Har
 | Mild haze | 1 / 4 | 4 / 4 |
 | Strong haze | 1 / 2 | 2 / 3 |
 
-The 12-epoch option found more reference buildings in every condition. On the originals, it produced one fewer total false alarm and three more false alarms on negative photos. This comparison measures two configured Lab options on a selected subset. It includes both a checkpoint change and a confidence change. The prediction JSONs supply counts and boxes. A timing comparison requires the diagnostics CSVs.
+The 12-epoch option found more reference buildings in every condition. On the originals, it produced one fewer total false alarm and three more false alarms on negative photos. This comparison measures two configured Lab options on a selected subset. It includes both a checkpoint change and a confidence change.
+
+### Paired Android detector times
+
+Both diagnostics CSVs matched their prediction JSONs and were paired by filename and condition. Phone, decoded image fingerprints, image dimensions, and condition settings agreed. The Android app recorded one detector time per photo and condition. The p95 values use the nearest-rank calculation.
+
+| Detector timing | Pairs | Three-epoch median | Three-epoch p95 | 12-epoch median | 12-epoch p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| All seven conditions | 84 | 222.4 ms | 236.4 ms | 208.3 ms | 225.2 ms |
+| Original photos | 12 | 227.7 ms | 245.7 ms | 217.4 ms | 246.6 ms |
+
+The 12-epoch option was faster in 65 of 84 matched pairs. The median paired difference was 12.4 ms in its favor. On the originals it was faster in six of 12 pairs, with a median paired difference of 5.1 ms in its favor. The original-photo p95 values were within 0.9 ms.
+
+Each model ran one batch at a different confidence threshold. The three-epoch threshold was 60% and the 12-epoch threshold was 28%. Both used NMS IoU 0.50. The results describe the two Lab configurations as run. Repeated batches at matched confidence would be needed to isolate the checkpoint effect on latency.
 
 ## Follow-up evaluation
 

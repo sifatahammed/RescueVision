@@ -334,7 +334,7 @@ Each model ran one batch at a different confidence threshold. The three-epoch th
 
 The Android build records the detector configuration ID and SHA-256 of the bundled model asset for single-photo and batch diagnostics. Prediction JSON includes `modelId` and `modelSha256`. The diagnostics CSV appends `nms_iou`, `model_id`, and `model_sha256` to each row. The NMS IoU field reports the app configuration for ONNX detectors. EfficientDet-Lite0 leaves the CSV field blank and omits NMS IoU in JSON because the app configures no NMS IoU for that detector.
 
-Flutter analysis and all five widget tests passed, including checks for the serialized metadata. The debug APK built offline. Phone export verification is pending. The benchmark sections above report the settings and fields available in the original exports.
+Flutter analysis and all five widget tests passed, including checks for the serialized metadata. The debug APK built offline. On a CPH2059 running Android 11, the JSON and all seven CSV rows for `RV-HO-07-hartford.jpg` agreed on model ID `building-12`, 28% confidence, and 0.50 NMS IoU. Both exports reported SHA-256 `348646249ebe81d876a6f3e37785f1ea435eb5e439457cb871102933e3cd8c6d`, which matched the 12-epoch ONNX asset packaged in the test APK. The benchmark sections above report the settings and fields available in the original exports.
 
 ## Follow-up evaluation
 

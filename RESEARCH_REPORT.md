@@ -283,6 +283,19 @@ At 60%, the longer run reduced false alarms by 24 and missed 14 additional build
 
 These operating points were selected on Monette validation data. The separate 60-photo evaluation reports the original three-epoch checkpoint at 60% confidence and NMS IoU 0.70.
 
+## Two-model Android phone check
+
+The shared model configuration supplies the asset filename, input size, confidence threshold, and NMS IoU to the Android detector and Lab selector. Prediction exports identify the selected model and record its confidence threshold and NMS IoU. The offline debug APK contained both checked ONNX assets. Flutter analysis and all five widget tests passed, including single-photo and batch routing for both building options.
+
+Both phone exports came from the same CPH2059 and used the same decoded fingerprint for `RV-HO-04-dawsonsprings.jpg`, a held-out photo with two annotated damaged buildings. The original and all six simulated conditions were exported. Scoring used one-to-one reference matching at IoU ≥ 0.50.
+
+| Model and confidence | NMS IoU | Correct detections on original | False alarms on original | Missed buildings on original |
+| --- | ---: | ---: | ---: | ---: |
+| Three epochs, 60% | 0.50 | 0 | 2 | 2 |
+| 12 epochs, 28% | 0.50 | 0 | 0 | 2 |
+
+The three-epoch model also returned one false alarm under mild low light. The 12-epoch model returned zero boxes across all seven conditions. This single-photo deployment check uses different confidence thresholds for the two checkpoints. A paired batch is needed to estimate their recall and false-alarm trade-off on Android.
+
 ## Follow-up evaluation
 
 1. Assemble ground-level disaster images with recorded origins and permissions. Include scenes with multiple people, partially occluded or distant people, and scenes without people. Keep personal images and restricted material outside the public repository.

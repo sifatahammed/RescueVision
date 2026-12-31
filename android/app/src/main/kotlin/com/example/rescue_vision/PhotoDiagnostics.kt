@@ -34,19 +34,20 @@ private val diagnosticConditions = listOf(
 )
 
 internal fun detectorModelName(useYolo: Boolean): String =
-    if (useYolo) "YOLOv8n (COCO)" else "EfficientDet-Lite0"
+    if (useYolo) YoloModelConfig.COCO.displayName else "EfficientDet-Lite0"
 
 internal data class PhotoDetection(val label: String, val score: Float, val box: RectF)
 
 internal class PhotoDetector(
     context: Context,
-    val useYolo: Boolean,
+    useYolo: Boolean,
     val maxResults: Int = 10,
-    val building: Boolean = false,
+    buildingModel: YoloModelConfig? = null,
 ) : AutoCloseable {
-    val model = if (building) "YOLOv8n (Damaged building 3-epoch pilot)" else detectorModelName(useYolo)
-    private val yolo = if (useYolo || building) YoloPhotoDetector(context, building) else null
-    private val baseline = if (useYolo || building) null else createBaselineDetector(context, maxResults)
+    val config = buildingModel ?: YoloModelConfig.COCO.takeIf { useYolo }
+    val model = config?.displayName ?: detectorModelName(false)
+    private val yolo = config?.let { YoloPhotoDetector(context, it) }
+    private val baseline = if (config == null) createBaselineDetector(context, maxResults) else null
 
     fun detect(source: Bitmap): List<PhotoDetection> =
         withInput(source) { detect -> detect() }
@@ -84,7 +85,8 @@ internal class PhotoDetector(
 }
 
 internal fun runPhotoDiagnostics(source: Bitmap, detector: PhotoDetector): Map<String, Any> {
-    val thresholds = if (detector.building) listOf(60) else listOf(35, 50, 65, 80, 95)
+    val thresholds = detector.config?.takeIf { it.building }?.let { listOf(it.confidencePercent) }
+        ?: listOf(35, 50, 65, 80, 95)
     val rows = diagnosticConditions.map { condition ->
         val frame = renderCondition(source, condition)
         val start = System.nanoTime()
@@ -128,12 +130,10 @@ internal fun runPhotoDiagnostics(source: Bitmap, detector: PhotoDetector): Map<S
         "android" to Build.VERSION.RELEASE,
         "model" to detector.model,
         "maxDetectorResults" to detector.maxResults,
-        "minimumDetectorConfidence" to if (detector.building) 0.60 else 0.35,
+        "minimumDetectorConfidence" to ((detector.config?.confidencePercent ?: 35) / 100.0),
         "thresholds" to thresholds,
         "rows" to rows,
-    ) + if (detector.building || detector.useYolo) {
-        mapOf("nmsIou" to if (detector.building) 0.50 else 0.70)
-    } else emptyMap()
+    ) + (detector.config?.let { mapOf("nmsIou" to it.nmsIou) } ?: emptyMap())
 }
 
 private fun renderCondition(source: Bitmap, condition: Condition): Bitmap {

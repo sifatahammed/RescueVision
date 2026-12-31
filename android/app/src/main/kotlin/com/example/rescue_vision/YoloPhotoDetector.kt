@@ -13,19 +13,39 @@ import java.nio.FloatBuffer
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+internal enum class YoloModelConfig(
+    val id: String,
+    val displayName: String,
+    val asset: String,
+    val inputSize: Int,
+    val confidencePercent: Int,
+    val nmsIou: Double,
+    val building: Boolean = false,
+) {
+    COCO("yolov8n", "YOLOv8n (COCO)", "yolov8n.onnx", 640, 35, 0.70),
+    BUILDING_3("building", "YOLOv8n (Damaged building 3-epoch pilot)",
+        "yolov8n-building-pilot.onnx", 320, 60, 0.50, building = true),
+    BUILDING_12("building-12", "YOLOv8n (Damaged building 12-epoch pilot)",
+        "yolov8n-building-12-epoch.onnx", 320, 28, 0.50, building = true);
+
+    companion object {
+        const val COCO_LABELS = "yolov8n-labels.txt"
+    }
+}
+
 internal class YoloPhotoDetector(
     context: Context,
-    building: Boolean = false,
+    config: YoloModelConfig,
 ) : AutoCloseable {
-    private val inputSize = if (building) 320 else 640
-    private val confidence = if (building) BUILDING_CONFIDENCE else 0.35f
-    private val nmsIou = if (building) BUILDING_NMS_IOU else 0.70f
+    private val inputSize = config.inputSize
+    private val confidence = config.confidencePercent / 100f
+    private val nmsIou = config.nmsIou.toFloat()
     private val environment = OrtEnvironment.getEnvironment()
-    private val labels = if (building) listOf("visibly_damaged_building")
-        else context.assets.open("yolov8n-labels.txt").bufferedReader().use { it.readLines() }
+    private val labels = if (config.building) listOf("visibly_damaged_building")
+        else context.assets.open(YoloModelConfig.COCO_LABELS).bufferedReader().use { it.readLines() }
     private val session = OrtSession.SessionOptions().use { options ->
         options.setIntraOpNumThreads(2)
-        val model = context.assets.open(if (building) BUILDING_ASSET else "yolov8n.onnx").use { it.readBytes() }
+        val model = context.assets.open(config.asset).use { it.readBytes() }
         environment.createSession(model, options)
     }
     private val pixels = IntArray(inputSize * inputSize)
@@ -103,11 +123,5 @@ internal class YoloPhotoDetector(
         val intersection = (minOf(a.right, b.right) - maxOf(a.left, b.left)).coerceAtLeast(0f) *
             (minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)).coerceAtLeast(0f)
         return intersection / (a.width() * a.height() + b.width() * b.height() - intersection)
-    }
-
-    companion object {
-        const val BUILDING_ASSET = "yolov8n-building-pilot.onnx"
-        const val BUILDING_CONFIDENCE = 0.60f
-        const val BUILDING_NMS_IOU = 0.50f
     }
 }

@@ -16,7 +16,22 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'photoDiagnosticsHasYolo') return true;
-      if (call.method == 'photoDiagnosticsHasBuilding') return true;
+      if (call.method == 'photoDiagnosticsBuildingModels') {
+        return [
+          {
+            'id': 'building',
+            'name': 'Three-epoch pilot',
+            'confidencePercent': 60,
+            'nmsIou': 0.5,
+          },
+          {
+            'id': 'building-12',
+            'name': '12-epoch pilot',
+            'confidencePercent': 28,
+            'nmsIou': 0.5,
+          },
+        ];
+      }
       final model = (call.arguments as Map)['model'];
       calls.add('${call.method}:$model');
       return null;
@@ -49,7 +64,12 @@ void main() {
     await tap('Choose photo and run');
     await tap('Choose photo for diagnostics');
     await tap('Choose multiple photos');
-    await tap('Damaged-building detector');
+    await tap('Use main detector');
+    await tap('Three-epoch pilot · 60% confidence · 0.50 NMS IoU');
+    await tap('Choose photo for diagnostics');
+    await tap('Choose multiple photos');
+    await tap('Three-epoch pilot · 60% confidence · 0.50 NMS IoU');
+    await tap('12-epoch pilot · 28% confidence · 0.50 NMS IoU');
     await tap('Choose photo for diagnostics');
     await tap('Choose multiple photos');
     expect(calls, [
@@ -61,6 +81,8 @@ void main() {
       'diagnosticsBatch:yolov8n',
       'diagnosticPhoto:building',
       'diagnosticsBatch:building',
+      'diagnosticPhoto:building-12',
+      'diagnosticsBatch:building-12',
     ]);
   });
 

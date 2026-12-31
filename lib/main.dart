@@ -797,17 +797,20 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
   Map<Object?, Object?>? _batch;
   bool _busy = false;
   bool _showDelta = false;
-  bool _useBuilding = false;
-  late final Future<bool> _hasBuilding = _checkBuildingAsset();
+  String _labModel = '';
+  late final Future<List<Map<Object?, Object?>>> _buildingModels =
+      _loadBuildingModels();
 
-  Future<bool> _checkBuildingAsset() async {
+  Future<List<Map<Object?, Object?>>> _loadBuildingModels() async {
     try {
-      return await _channel.invokeMethod<bool>('photoDiagnosticsHasBuilding') ??
-          false;
+      final models = await _channel.invokeListMethod<Map<Object?, Object?>>(
+        'photoDiagnosticsBuildingModels',
+      );
+      return models ?? [];
     } on PlatformException {
-      return false;
+      return [];
     } on MissingPluginException {
-      return false;
+      return [];
     }
   }
 
@@ -821,7 +824,7 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
     try {
       final result = await _channel.invokeMapMethod<Object?, Object?>(
         'diagnosticPhoto',
-        {'model': _useBuilding ? 'building' : widget.detector},
+        {'model': _labModel.isEmpty ? widget.detector : _labModel},
       );
       if (mounted && result != null) {
         setState(() {
@@ -850,7 +853,7 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
     try {
       final batch = await _channel.invokeMapMethod<Object?, Object?>(
         'diagnosticsBatch',
-        {'model': _useBuilding ? 'building' : widget.detector},
+        {'model': _labModel.isEmpty ? widget.detector : _labModel},
       );
       if (mounted && batch != null) {
         setState(() {
@@ -1118,20 +1121,34 @@ class _PhotoDiagnosticsState extends State<_PhotoDiagnostics> {
           'Compare an original photo with mild and strong simulations of low light, blur, and haze. Each condition requests up to 30 detections.',
         ),
         const SizedBox(height: 8),
-        FutureBuilder<bool>(
-          future: _hasBuilding,
+        FutureBuilder<List<Map<Object?, Object?>>>(
+          future: _buildingModels,
           builder: (context, snapshot) {
-            if (snapshot.data != true) return const SizedBox.shrink();
-            return SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Damaged-building detector'),
-              subtitle: const Text(
-                'Three-epoch pilot · 60% confidence · 0.50 NMS IoU',
-              ),
-              value: _useBuilding,
+            final models = snapshot.data;
+            if (models == null || models.isEmpty) {
+              return const SizedBox.shrink();
+            }
+            return DropdownButtonFormField<String>(
+              initialValue: _labModel,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Diagnostics model'),
+              items: [
+                const DropdownMenuItem(
+                  value: '',
+                  child: Text('Use main detector'),
+                ),
+                for (final model in models)
+                  DropdownMenuItem(
+                    value: model['id'] as String,
+                    child: Text(
+                      "${model['name']} · ${model['confidencePercent']}% confidence · ${(model['nmsIou'] as num).toStringAsFixed(2)} NMS IoU",
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
               onChanged: _busy
                   ? null
-                  : (value) => setState(() => _useBuilding = value),
+                  : (value) => setState(() => _labModel = value ?? ''),
             );
           },
         ),

@@ -75,3 +75,4 @@ AGENTS.md
 
 /android/app/src/main/assets/yolov8n-building-smoke.onnx
 /android/app/src/main/assets/yolov8n-building-pilot.onnx
+/android/app/src/main/assets/yolov8n-building-12-epoch.onnx

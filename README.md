@@ -56,9 +56,17 @@ Rebuild the APK to enable the **Detector** selector on **Home**, **Detect**, and
 
 ## Optional damaged-building detector
 
-For a local integration test, export the one-class three-epoch YOLOv8n pilot checkpoint to ONNX with a fixed 320 × 320 RGB input, opset 17, and embedded NMS disabled. The expected raw output shape is `[1, 5, 2100]`. Place the export at `android/app/src/main/assets/yolov8n-building-pilot.onnx` and rebuild the APK. The model file is prepared locally.
+Export each one-class YOLOv8n checkpoint to ONNX with a fixed 320 × 320 RGB input, opset 17, and embedded NMS disabled. The expected raw output shape is `[1, 5, 2100]`. Place each local export under `android/app/src/main/assets/` and rebuild the APK.
 
-In **Lab → Photo Diagnostics**, turn on **Damaged-building detector**, then select one or more photos. The app uses 60% confidence and 0.50 NMS IoU for this model. Prediction JSON records both settings and identifies the three-epoch pilot. Predictions use the label `visibly_damaged_building`. The switch appears when the model asset is bundled. The earlier one-epoch smoke-test checkpoint ran on Android and exported predictions for both sample photos. On the original negative photo, which had zero annotated damaged buildings, it returned 30 false alarms and reached the result cap. The [three-epoch Android check](RESEARCH_REPORT.md#three-epoch-android-test-build) matched all three annotated buildings in the original positive photo and returned one false alarm on the same original negative photo.
+| Lab option | Local asset filename | Confidence | NMS IoU |
+| --- | --- | ---: | ---: |
+| Three-epoch pilot | `yolov8n-building-pilot.onnx` | 60% | 0.50 |
+| 12-epoch pilot | `yolov8n-building-12-epoch.onnx` | 28% | 0.50 |
+
+Open **Lab → Photo Diagnostics → Diagnostics model** and select one of the bundled models before choosing one or more photos. **Use main detector** uses the model selected at the top of the app. Prediction JSON identifies the checkpoint by its display name, records confidence and NMS IoU, and uses the label `visibly_damaged_building`.
+
+
+The earlier one-epoch smoke-test checkpoint ran on Android and exported predictions for both sample photos. On the original negative photo, which had zero annotated damaged buildings, it returned 30 false alarms and reached the result cap. The [three-epoch Android check](RESEARCH_REPORT.md#three-epoch-android-test-build) matched all three annotated buildings in the original positive photo and returned one false alarm on the same original negative photo.
 
 In a separate [PC evaluation of the three-epoch pilot checkpoint](RESEARCH_REPORT.md#held-out-damaged-building-evaluation), the model detected 45 of 107 annotated damaged buildings across 60 held-out photos at 60% confidence. Precision was 46.9% and recall was 42.1%. It returned seven false alarms across four of the nine photos with no annotated damage.
 
@@ -69,6 +77,8 @@ In the [12-photo PC–Android comparison](RESEARCH_REPORT.md#12-photo-pcandroid-
 A [PC source-resolution simulation](RESEARCH_REPORT.md#12-photo-source-resolution-simulation) on the same 12 originals found two correct detections at the original resolution and one at each tested long-edge cap (640, 320, and 160 px). The model input stayed at 320 × 320.
 
 On Monette validation, the 12-epoch model at 28% confidence matched the 50.8% recall of the three-epoch pilot at 60% confidence. Total false alarms fell from 32 to 25, while false alarms on photos with no annotated damage rose from four to seven. Both used NMS IoU 0.50. [Monette training and confidence comparison](RESEARCH_REPORT.md#monette-training-and-confidence-comparison).
+
+In a paired phone check on one held-out Dawson Springs photo, both Lab models missed the two annotated buildings. The three-epoch model returned two false alarms on the original photo. The 12-epoch model returned zero. [Paired phone check](RESEARCH_REPORT.md#two-model-android-phone-check).
 
 ## Prototype features
 
